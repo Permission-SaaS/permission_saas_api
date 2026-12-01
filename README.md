@@ -1,5 +1,7 @@
 # permission_saas_api
 
+[![CI](https://github.com/Permission-SaaS/permission_saas_api/actions/workflows/push-ci.yml/badge.svg)](https://github.com/Permission-SaaS/permission_saas_api/actions/workflows/push-ci.yml)
+
 Aplicação principal do **Permission SaaS** (`permission-service`, porta 8080): um monolito modular em
 Java 21 / Spring Boot 4.1.0 / PostgreSQL que valida permissões por API para projetos multi-tenant —
 cadastro de cliente, plano e API Key, projetos com cargos e rotas, e a validação
@@ -37,6 +39,7 @@ Swagger UI: http://localhost:8080/swagger-ui/index.html (usuário `admin`, senha
 ```
 
 Os testes rodam no profile `test`, com H2 em memória: não precisam de banco nem do Config Server.
+O CI ([GitHub Actions](.github/workflows/push-ci.yml)) roda o `./mvnw -B verify` com o Java 21 a cada push, em qualquer branch.
 
 ## Documentação
 
