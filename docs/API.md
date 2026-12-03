@@ -21,7 +21,10 @@ Todo erro (em qualquer endpoint) é tratado por `shared/api/GlobalExceptionHandl
 |---|---|
 | Recurso não encontrado por id — categoria `ResourceNotFoundException`, lançada como `ClientNotFoundException`/`PlanNotFoundException` | `404 Not Found` |
 | Regra de negócio violada — categoria `BusinessRuleException`, lançada como `EmailAlreadyInUseException`/`PaymentDeclinedException`/`ActiveSubscriptionExistsException` | `409 Conflict` |
-| Falha de validação `@Valid` no request DTO | `400 Bad Request` |
+| Falha de validação `@Valid` no request DTO, corpo malformado ou valor que não converte (um id que não é UUID) | `400 Bad Request` |
+| URL inexistente | `404 Not Found` |
+| Método HTTP não suportado no endpoint | `405 Method Not Allowed` |
+| `Content-Type` não aceito (ex.: `text/plain` onde se espera JSON) | `415 Unsupported Media Type` |
 | Qualquer erro não mapeado | `500 Internal Server Error` |
 
 Ver `docs/ARCHITECTURE.md` → "Tratamento de exceções" para detalhes de implementação.

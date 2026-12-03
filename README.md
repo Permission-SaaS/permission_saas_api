@@ -38,7 +38,8 @@ Swagger UI: http://localhost:8080/swagger-ui/index.html (usuário `admin`, senha
 ./mvnw verify                      # inclui os testes de integração (*IT)
 ```
 
-Os testes rodam no profile `test`, com H2 em memória: não precisam de banco nem do Config Server.
+Os testes de integração (`*IT`) rodam num PostgreSQL de verdade, num container do Testcontainers: o
+`./mvnw verify` precisa do Docker rodando, mas não do banco local nem do Config Server.
 O CI ([GitHub Actions](.github/workflows/push-ci.yml)) roda o `./mvnw -B verify` com o Java 21 a cada push, em qualquer branch.
 
 ## Documentação

@@ -33,9 +33,9 @@ O objetivo desta arquitetura é garantir que cada integrante saiba:
 | Tipo               | Velocidade    | Spring Context | Banco          | Quantidade      |
 | ------------------ | ------------- | -------------- | -------------- | --------------- |
 | Unit               | Milissegundos | Não           | Não           | Muitos          |
-| Integration (JPA)  | Segundos      | Parcial        | H2 em memória | Poucos          |
+| Integration (IT)   | Segundos      | Completo       | PostgreSQL (Testcontainers) | Poucos |
 | Slice (Controller) | Segundos      | Parcial        | Não           | Um por endpoint |
-| Smoke (SpringBoot) | 10–30s       | Completo       | H2 em memória | Um por módulo  |
+| Smoke (SpringBoot) | 10–30s       | Completo       | PostgreSQL (Testcontainers) | Um por módulo |
 
 ---
 
@@ -64,8 +64,10 @@ src/test/java/com/saas/permissions/
 │       └── FakePaymentGatewayAdapterTest.java
 │
 ├── project/
-│   └── application/
-│       └── CreateProjectUseCaseTest.java
+│   ├── application/
+│   │   └── CreateProjectUseCaseTest.java
+│   └── api/project/
+│       └── ProjectControllerIT.java           ← o CRUD por HTTP, com MockMvc e PostgreSQL (existe)
 │
 ├── permission/
 │   ├── domain/
@@ -75,13 +77,18 @@ src/test/java/com/saas/permissions/
 │   └── application/
 │       └── ValidatePermissionUseCaseTest.java
 │
-└── PermissionSaasApplicationTests.java        ← smoke test geral (já existe)
+├── TestcontainersConfiguration.java          ← o PostgreSQL dos testes de integração (existe)
+└── PermissionSaasApplicationIT.java           ← smoke test geral: o contexto sobe (já existe)
 ```
 
-**Convenção de nomes:**
+**Convenção de nomes (decidida em 30/11/2026): o código de teste é todo em inglês.**
 
-- `*Test.java` → teste unitário ou slice (sem banco de dados real)
-- `*IT.java` → teste de integração (acessa banco H2)
+- `*Test.java` → teste unitário ou slice, sem banco de dados.
+- `*IT.java` → teste de integração: sobe o Spring e um PostgreSQL do Testcontainers (precisa do Docker).
+- O método diz o comportamento com `should...` (`shouldReturn404ForUnknownProject`), e o `@DisplayName` é a
+  mesma frase em inglês, em minúsculas: `@DisplayName("should return 404 when the project does not exist")`.
+- Comentários (`// ARRANGE`, `// ACT`, `// ASSERT`), dados de teste e mensagens também em inglês. O código não
+  mistura duas línguas; só o texto deste documento, como o dos outros docs, fica em português.
 
 ---
 
@@ -89,24 +96,35 @@ src/test/java/com/saas/permissions/
 
 ### Perfil `test` (src/test/resources/application-test.yml)
 
-Este arquivo já existe em `src/test/resources/application-test.yml` com o seguinte conteúdo:
+Desde 30/11/2026, os testes que sobem o Spring rodam num **PostgreSQL de verdade**, num container do
+[Testcontainers](https://java.testcontainers.org/), e não mais no H2. O `application-test.yml` ficou só com o
+que é dos testes (o Config Server desligado, o usuário do Swagger, o endereço do `audit-service`); o banco, o
+Flyway e o `ddl-auto: validate` seguem o `application.yml`, como em produção.
 
-```yaml
-spring:
-  datasource:
-    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
-  jpa:
-    hibernate:
-      ddl-auto: create-drop
-    database-platform: org.hibernate.dialect.H2Dialect
-  flyway:
-    enabled: false   # Flyway usa SQL específico do Postgres; JPA recria o schema
+```java
+// src/test/java/com/saas/permissions/TestcontainersConfiguration.java
+@TestConfiguration(proxyBeanMethods = false)
+public class TestcontainersConfiguration {
+
+    @Bean
+    @ServiceConnection
+    PostgreSQLContainer postgres() {
+        return new PostgreSQLContainer("postgres:16");
+    }
+}
 ```
 
-> **Por quê desabilitar o Flyway nos testes?** O Flyway usa SQL específico do PostgreSQL. No H2 (banco em memória dos testes), esse SQL pode falhar. Com `ddl-auto: create-drop`, o Spring cria e destrói o schema automaticamente a partir das entidades JPA.
+Cada teste de integração declara `@Import(TestcontainersConfiguration.class)`. O `@ServiceConnection` aponta o
+datasource para o container, e o Spring guarda o contexto entre as classes de teste: cada contexto diferente
+sobe um container só. Os testes de unidade não sobem o Spring e não precisam do Docker.
+
+> **Por que o H2 saiu.** O H2 imita o PostgreSQL, mas não é ele: com o Flyway desligado, o schema dos testes
+> era criado pelo Hibernate a partir das entidades, e não pelas migrations. Na primeira execução no PostgreSQL,
+> o caso "preservar a linha revogada e aceitar nova concessão" falhou no índice único **parcial**
+> `uq_role_routes_active`, que o H2 nem tinha: revogar e conceder de novo o mesmo par cargo–rota num só
+> `save()` inseria a concessão nova antes de gravar a revogação da antiga. O `ProjectRepositoryAdapter` passou
+> a gravar as concessões em duas passadas, com um flush no meio. Os testes também passaram a conferir as
+> migrations: um SQL que só o PostgreSQL aceita, ou que ele recusa, aparece no teste, e não na produção.
 
 ---
 
@@ -168,7 +186,7 @@ class RegisterClientUseCaseTest {
     // ── testes ───────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("deve registrar cliente com sucesso quando email não existe")
+    @DisplayName("should register the client when the email is not in use")
     void shouldRegisterClientSuccessfully() {
         // ARRANGE — configure o que os mocks devem retornar
         when(clientRepository.existsByEmail("ana@email.com")).thenReturn(false);
@@ -187,7 +205,7 @@ class RegisterClientUseCaseTest {
     }
 
     @Test
-    @DisplayName("deve lançar exceção quando email já está em uso")
+    @DisplayName("should throw when the email is already in use")
     void shouldThrowWhenEmailAlreadyExists() {
         // ARRANGE
         when(clientRepository.existsByEmail("ana@email.com")).thenReturn(true);
@@ -201,7 +219,7 @@ class RegisterClientUseCaseTest {
     }
 
     @Test
-    @DisplayName("não deve codificar senha quando provider é OAuth")
+    @DisplayName("should not encode a password when the provider is OAuth")
     void shouldNotHashPasswordForOAuthProvider() {
         // ARRANGE
         var oauthCommand = new RegisterClientCommand(
@@ -254,7 +272,7 @@ import static org.assertj.core.api.Assertions.*;
 class ClientTest {
 
     @Test
-    @DisplayName("deve iniciar com status active e emailVerified false")
+    @DisplayName("should start active and with the email not verified")
     void shouldHaveDefaultValues() {
         Client client = Client.builder()
             .name("João")
@@ -333,7 +351,7 @@ class ClientControllerTest {
     private ClientResponseMapper clientResponseMapper;
 
     @Test
-    @DisplayName("POST /clients/register deve retornar 201 com o cliente criado")
+    @DisplayName("POST /clients/register should return 201 with the created client")
     void shouldReturn201WhenClientRegistered() throws Exception {
         // ARRANGE
         var requestBody = """
@@ -370,7 +388,7 @@ class ClientControllerTest {
     }
 
     @Test
-    @DisplayName("POST /clients/register deve retornar 400 quando body está vazio")
+    @DisplayName("POST /clients/register should return 400 when the body is empty")
     void shouldReturn400WhenBodyIsInvalid() throws Exception {
         mockMvc.perform(post("/clients/register")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -386,9 +404,9 @@ class ClientControllerTest {
 
 Testa se o adapter JPA está mapeando corretamente os dados para o banco.
 
-**Ferramenta:** `@DataJpaTest` — sobe apenas o contexto JPA com H2 em memória.
+**Ferramenta:** `@SpringBootTest` com o `TestcontainersConfiguration`: o adapter grava num PostgreSQL de verdade, com o schema das migrations.
 
-> **Sufixo `IT` e o plugin failsafe.** Classes terminadas em `IT` não são executadas pelo surefire (`./mvnw test`) — quem as roda é o **failsafe**, na fase `verify`. Até a etapa 4 o plugin não estava declarado no `pom.xml`, então `ClientRepositoryAdapterIT` existia mas nunca executava. O failsafe entrou no `pom.xml` junto com o `ProjectRepositoryAdapterIT`; a partir daí `./mvnw verify` é o comando que roda a suíte inteira, e é ele que o `Dockerfile` executa no build da imagem.
+> **Sufixo `IT` e o plugin failsafe.** Classes terminadas em `IT` não são executadas pelo surefire (`./mvnw test`) — quem as roda é o **failsafe**, na fase `verify`. Até a etapa 4 o plugin não estava declarado no `pom.xml`, então `ClientRepositoryAdapterIT` existia mas nunca executava. O failsafe entrou no `pom.xml` junto com o `ProjectRepositoryAdapterIT`; a partir daí `./mvnw verify` é o comando que roda a suíte inteira. O `Dockerfile` roda só o `mvn package`, ou seja, os testes de unidade: por isso todo teste que sobe o Spring e o PostgreSQL termina em `IT` (o smoke test virou `PermissionSaasApplicationIT` em 30/11/2026), já que dentro do build da imagem não há Docker para o Testcontainers. Os de integração rodam no `verify`, na sua máquina e no CI.
 
 **O que o `ProjectRepositoryAdapterIT` cobre** (`project/infrastructure/project`), e por que cada caso existe:
 
@@ -405,7 +423,7 @@ Testa se o adapter JPA está mapeando corretamente os dados para o banco.
 
 > O caso "gravar e recarregar a concessão" foi o que revelou o bug do `save()` em duas etapas: pela API o problema não aparece, porque rota e concessão chegam em requisições separadas e a rota já está no banco. Só um agregado que **nasce** com concessões expõe a rota transiente. É o argumento prático para o teste de integração existir mesmo havendo verificação manual pela coleção Postman.
 
-Os testes geram nomes com `UUID.randomUUID()` porque compartilham o mesmo H2 dentro da execução — cada caso precisa achar só os seus próprios dados.
+Os testes geram nomes com `UUID.randomUUID()` porque compartilham o mesmo PostgreSQL dentro da execução — cada caso precisa achar só os seus próprios dados.
 
 ```java
 // src/test/java/com/saas/permissions/identity/infrastructure/ClientRepositoryAdapterIT.java
@@ -433,7 +451,7 @@ class ClientRepositoryAdapterIT {
     private ClientRepository clientRepository;
 
     @Test
-    @DisplayName("deve salvar e recuperar um cliente pelo email")
+    @DisplayName("should save a client and find it by email")
     void shouldSaveAndFindByEmail() {
         // ARRANGE
         var client = Client.builder()
@@ -452,7 +470,7 @@ class ClientRepositoryAdapterIT {
     }
 
     @Test
-    @DisplayName("existsByEmail deve retornar true quando email já está cadastrado")
+    @DisplayName("existsByEmail should return true when the email is already registered")
     void shouldReturnTrueWhenEmailExists() {
         var client = Client.builder()
             .name("Pedro")
@@ -468,6 +486,22 @@ class ClientRepositoryAdapterIT {
 ```
 
 ---
+
+## A API por HTTP, ponta a ponta — `ProjectControllerIT`
+
+O `ProjectControllerIT` (`project/api/project`) chama o CRUD de `/projects` com o **MockMvc**, sem abrir porta,
+e o pedido passa por todas as camadas até o PostgreSQL do Testcontainers. Usa o `MockMvcTester`, a versão do
+MockMvc com as asserções do AssertJ (`assertThat(mvc.get().uri("/projects/{id}", id)).hasStatusOk()`). Cada caso
+cria os próprios projetos com um nome único.
+
+| Grupo | O que cobre |
+|---|---|
+| `POST /projects` | 201 com o `Location`; 400 para nome em branco, `maxRoles` menor que 1 e JSON malformado |
+| `GET /projects` | o projeto pelo id; 404 para id desconhecido; a busca por trecho do nome; excluído não aparece |
+| `PUT /projects/{id}` | alterar tudo; manter o que não foi enviado; 400 para nome em branco; 409 quando o limite fica abaixo dos cargos; 404 para desconhecido e para excluído |
+| `DELETE /projects/{id}` | 204 e depois 404; 404 na segunda exclusão |
+| `DELETE /projects/{id}/purge` | remove de vez; a segunda vez responde 404 |
+| erros do cliente | 400 para id que não é UUID, 405 para método não suportado, 404 para URL inexistente, 415 para `Content-Type` que não é JSON (antes, os quatro respondiam 500) |
 
 ## Tipo 5 — Teste da Chain of Responsibility (módulo permission)
 
@@ -498,7 +532,7 @@ class ApiKeyValidationHandlerTest {
     private ApiKeyValidationHandler handler;
 
     @Test
-    @DisplayName("deve delegar para o próximo handler quando ApiKey é válida")
+    @DisplayName("should delegate to the next handler when the ApiKey is valid")
     void shouldDelegateWhenApiKeyIsValid() {
         // A implementação específica depende dos campos do seu ValidationRequest
         // Padrão: quando a chave é válida, o próximo handler é chamado
@@ -508,7 +542,7 @@ class ApiKeyValidationHandlerTest {
     }
 
     @Test
-    @DisplayName("deve rejeitar quando ApiKey está ausente ou inválida")
+    @DisplayName("should deny when the ApiKey is missing or invalid")
     void shouldRejectWhenApiKeyIsInvalid() {
         var request = new ValidationRequest(null, /* demais campos */);
         assertThatThrownBy(() -> handler.handle(request))
@@ -576,11 +610,11 @@ Os comandos rodam dentro da pasta do projeto (`cd permission-service` para a apl
 # Rodar apenas um método específico
 ./mvnw test -Dtest=RegisterClientUseCaseTest#shouldRegisterClientSuccessfully
 
-# Rodar tudo, incluindo os testes de integração (sufixo IT, plugin failsafe)
+# Rodar tudo, incluindo os testes de integração (sufixo IT, plugin failsafe). Precisa do Docker.
 ./mvnw verify
 
-# Rodar apenas testes de integração (sufixo IT)
-./mvnw test -Dtest="*IT"
+# Rodar só uma classe de integração (os de unidade rodam junto)
+./mvnw verify -Dit.test=ProjectControllerIT
 
 # Rodar os testes com relatório detalhado
 ./mvnw test -Dsurefire.useFile=false
@@ -619,7 +653,7 @@ Estou testando se os dados são salvos/buscados corretamente no banco?
   └── Repositório → @DataJpaTest
 
 Quero garantir que o contexto do Spring sobe sem erros?
-  └── @SpringBootTest no PermissionSaasApplicationTests
+  └── @SpringBootTest no PermissionSaasApplicationIT
 ```
 
 ---
@@ -630,9 +664,9 @@ Antes de abrir um PR, verifique:
 
 - [ ] Todo use case novo tem ao menos 3 cenários testados: sucesso, erro de validação, estado inválido
 - [ ] Todo endpoint novo tem teste de slice com pelo menos 2xx e 4xx
-- [ ] Nenhum teste acessa banco real (apenas H2 via perfil `test`)
-- [ ] `./mvnw test` passa localmente sem erros
-- [ ] Os nomes dos testes descrevem o comportamento em português ou inglês claro, não "testMethod1"
+- [ ] Nenhum teste usa o banco local: os de unidade não usam banco, e os de integração usam o PostgreSQL do Testcontainers
+- [ ] `./mvnw verify` passa localmente (com o Docker rodando) e no CI
+- [ ] O teste é todo em inglês, e o nome descreve o comportamento (`should...`), não "testMethod1"
 
 ---
 
