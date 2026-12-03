@@ -8,6 +8,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.saas.permissions.shared.api.dto.ErrorResponse;
 import com.saas.permissions.shared.domain.exception.BusinessRuleException;
@@ -55,8 +56,28 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
     }
 
+    /** Um valor no caminho ou na query que não converte para o tipo esperado, como um id que não é UUID. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        return build(HttpStatus.BAD_REQUEST, "Invalid value for '" + ex.getName() + "'");
+    }
+
+    /**
+     * As exceções do próprio Spring MVC para erro do cliente (URL inexistente, método não suportado,
+     * {@code Content-Type} errado, parâmetro faltando...) já trazem o status certo, pela interface
+     * {@link org.springframework.web.ErrorResponse}: respondem com ele, e não com 500. Só o que não traz
+     * status é erro inesperado.
+     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
+        if (ex instanceof org.springframework.web.ErrorResponse springError) {
+            HttpStatus status = HttpStatus.resolve(springError.getStatusCode().value());
+
+            if (status != null && status.is4xxClientError()) {
+                return build(status, status.getReasonPhrase());
+            }
+        }
+
         log.error("Unexpected error", ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected error occurred");
     }
