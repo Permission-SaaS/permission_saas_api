@@ -46,11 +46,16 @@ public class ProjectRepositoryAdapter implements ProjectRepository {
     private final RoleRouteJpaMapper roleRouteJpaMapper;
 
     /**
-     * Grava em duas etapas de propósito: as concessões só entram depois que
-     * projeto, cargos e rotas
-     * estão gerenciados, porque {@code RoleRouteJpaEntity} referencia a rota por
-     * {@code @ManyToOne}
-     * sem cascata. Ver docs/ARCHITECTURE.md, ADR-007.
+     * Grava em etapas de propósito. As concessões só entram depois que projeto, cargos e rotas estão
+     * gerenciados, porque {@code RoleRouteJpaEntity} referencia a rota por {@code @ManyToOne} sem
+     * cascata (ver docs/ARCHITECTURE.md, ADR-007).
+     *
+     * <p>
+     * E as concessões mudam em duas passadas, com um flush no meio: primeiro as que já existem
+     * (revogar é um UPDATE), depois as novas (INSERT). Num mesmo flush, o Hibernate executa os INSERTs
+     * antes dos UPDATEs; sem a separação, revogar e conceder de novo o mesmo par cargo–rota num só
+     * {@code save} inseriria a concessão nova com a antiga ainda ativa no banco, e o índice único
+     * parcial {@code uq_role_routes_active} recusaria.
      */
     @Override
     public Project save(Project project) {
@@ -60,7 +65,9 @@ public class ProjectRepositoryAdapter implements ProjectRepository {
 
         ProjectJpaEntity saved = jpa.save(entity);
 
-        mergeAllPermissions(saved, project);
+        updateExistingPermissions(saved, project);
+        jpa.flush();
+        addNewPermissions(saved, project);
 
         return projectJpaMapper.toDomain(jpa.save(saved));
     }
@@ -148,20 +155,24 @@ public class ProjectRepositoryAdapter implements ProjectRepository {
                         () -> entity.addRoute(routeJpaMapper.toJpa(route))));
     }
 
-    private void mergeAllPermissions(ProjectJpaEntity entity, Project project) {
-        project.getRoles().forEach(role -> findRoleEntity(entity, role.getId())
-                .ifPresent(target -> mergePermissions(entity, target, role)));
+    /** Primeira passada: apaga as concessões que sumiram do domínio e atualiza as que continuam. */
+    private void updateExistingPermissions(ProjectJpaEntity entity, Project project) {
+        project.getRoles().forEach(role -> findRoleEntity(entity, role.getId()).ifPresent(target -> {
+            target.getPermissions().removeIf(
+                    permission -> findPermission(role, permission.getId()).isEmpty());
+
+            target.getPermissions().forEach(existing -> findPermission(role, existing.getId())
+                    .ifPresent(permission -> roleRouteJpaMapper.copy(permission, existing)));
+        }));
     }
 
-    private void mergePermissions(ProjectJpaEntity entity, RoleJpaEntity target, Role role) {
-        target.getPermissions().removeIf(
-                permission -> findPermission(role, permission.getId()).isEmpty());
-
-        role.getPermissions().forEach(permission -> findPermissionEntity(target, permission.getId())
-                .ifPresentOrElse(
-                        existing -> roleRouteJpaMapper.copy(permission, existing),
-                        () -> target.addPermission(
-                                roleRouteJpaMapper.toJpa(permission, requireRoute(entity, permission)))));
+    /** Segunda passada, depois do flush: acrescenta as concessões novas. */
+    private void addNewPermissions(ProjectJpaEntity entity, Project project) {
+        project.getRoles().forEach(role -> findRoleEntity(entity, role.getId())
+                .ifPresent(target -> role.getPermissions().stream()
+                        .filter(permission -> findPermissionEntity(target, permission.getId()).isEmpty())
+                        .forEach(permission -> target.addPermission(
+                                roleRouteJpaMapper.toJpa(permission, requireRoute(entity, permission))))));
     }
 
     private RouteJpaEntity requireRoute(ProjectJpaEntity entity, RoleRoute permission) {
