@@ -2,6 +2,7 @@ package com.saas.permissions.identity.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.saas.permissions.TestcontainersConfiguration;
 import com.saas.permissions.identity.domain.AuthProvider;
 import com.saas.permissions.identity.domain.Client;
 import com.saas.permissions.identity.domain.ClientRepository;
@@ -14,7 +15,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(ClientRepositoryAdapter.class)
+@Import(TestcontainersConfiguration.class)
 @DisplayName("ClientRepositoryAdapter (IT)")
 class ClientRepositoryAdapterIT {
 
@@ -22,7 +23,7 @@ class ClientRepositoryAdapterIT {
     private ClientRepository clientRepository;
 
     @Test
-    @DisplayName("deve salvar e recuperar um cliente pelo email")
+    @DisplayName("should save a client and find it by email")
     void shouldSaveAndFindByEmail() {
         var client = Client.builder()
                 .name("Maria")

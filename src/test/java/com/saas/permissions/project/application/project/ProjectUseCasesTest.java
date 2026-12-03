@@ -23,7 +23,7 @@ import com.saas.permissions.project.domain.project.ProjectRepository;
 import com.saas.permissions.project.domain.project.exception.ProjectNotFoundException;
 import com.saas.permissions.project.domain.route.Route;
 
-@DisplayName("Casos de uso de Project sobre um repositorio falso")
+@DisplayName("Project use cases over a fake repository")
 class ProjectUseCasesTest {
 
     private static class FakeProjectRepository implements ProjectRepository {
@@ -102,7 +102,7 @@ class ProjectUseCasesTest {
     private Project persist(String name, boolean active) {
         Project project = Project.builder()
                 .name(name)
-                .description("Descricao de " + name)
+                .description("Description of " + name)
                 .maxRoles(5)
                 .build();
 
@@ -118,10 +118,10 @@ class ProjectUseCasesTest {
     class Delete {
 
         @Test
-        @DisplayName("deve marcar o projeto como excluido sem remove-lo do Map")
+        @DisplayName("should mark the project as deleted without removing it from the map")
         void shouldSoftDelete() {
             // ARRANGE
-            Project project = persist("Portal do Cliente", true);
+            Project project = persist("Customer Portal", true);
 
             // ACT
             deleteProject.execute(project.getId());
@@ -133,10 +133,10 @@ class ProjectUseCasesTest {
         }
 
         @Test
-        @DisplayName("deve tratar projeto ja excluido como inexistente")
+        @DisplayName("should treat an already deleted project as missing")
         void shouldRejectSecondDelete() {
             // ARRANGE
-            Project project = persist("Portal do Cliente", true);
+            Project project = persist("Customer Portal", true);
             deleteProject.execute(project.getId());
 
             // ACT + ASSERT
@@ -145,7 +145,7 @@ class ProjectUseCasesTest {
         }
 
         @Test
-        @DisplayName("deve falhar para um identificador desconhecido")
+        @DisplayName("should fail for an unknown id")
         void shouldRejectUnknownId() {
             assertThatThrownBy(() -> deleteProject.execute(UUID.randomUUID()))
                     .isInstanceOf(ProjectNotFoundException.class);
@@ -157,53 +157,53 @@ class ProjectUseCasesTest {
     class Search {
 
         @Test
-        @DisplayName("deve filtrar por trecho do nome ignorando maiusculas")
+        @DisplayName("should filter by part of the name, ignoring case")
         void shouldFilterByName() {
             // ARRANGE
-            persist("Portal do Cliente", true);
-            persist("App Mobile", true);
+            persist("Customer Portal", true);
+            persist("Analytics App", true);
 
             // ACT
             List<Project> found = searchProjects.execute(new SearchProjectsQuery("PORTAL", null));
 
             // ASSERT
-            assertThat(found).extracting(Project::getName).containsExactly("Portal do Cliente");
+            assertThat(found).extracting(Project::getName).containsExactly("Customer Portal");
         }
 
         @Test
-        @DisplayName("deve devolver os projetos em ordem alfabetica")
+        @DisplayName("should return the projects in alphabetical order")
         void shouldSortByName() {
             // ARRANGE
-            persist("Portal do Cliente", true);
-            persist("App Mobile", true);
+            persist("Customer Portal", true);
+            persist("Analytics App", true);
 
             // ACT
             List<Project> found = searchProjects.execute(new SearchProjectsQuery(null, null));
 
             // ASSERT
             assertThat(found).extracting(Project::getName)
-                    .containsExactly("App Mobile", "Portal do Cliente");
+                    .containsExactly("Analytics App", "Customer Portal");
         }
 
         @Test
-        @DisplayName("deve filtrar somente os projetos ativos quando solicitado")
+        @DisplayName("should return only active projects when asked")
         void shouldFilterByActiveFlag() {
             // ARRANGE
-            persist("Portal do Cliente", true);
-            persist("App Mobile", false);
+            persist("Customer Portal", true);
+            persist("Analytics App", false);
 
             // ACT
             List<Project> found = searchProjects.execute(new SearchProjectsQuery(null, true));
 
             // ASSERT
-            assertThat(found).extracting(Project::getName).containsExactly("Portal do Cliente");
+            assertThat(found).extracting(Project::getName).containsExactly("Customer Portal");
         }
 
         @Test
-        @DisplayName("nao deve devolver projetos excluidos")
+        @DisplayName("should not return deleted projects")
         void shouldHideDeletedProjects() {
             // ARRANGE
-            Project project = persist("Portal do Cliente", true);
+            Project project = persist("Customer Portal", true);
             deleteProject.execute(project.getId());
 
             // ACT
@@ -219,13 +219,13 @@ class ProjectUseCasesTest {
     class Routes {
 
         @Test
-        @DisplayName("deve filtrar as rotas pelo metodo HTTP e ordenar por caminho")
+        @DisplayName("should filter routes by HTTP method and sort them by path")
         void shouldFilterAndSortRoutes() {
             // ARRANGE
-            Project project = persist("Portal do Cliente", true);
-            project.addRoute(Route.builder().name("Listar usuarios").httpMethod("GET").path("/users").build());
-            project.addRoute(Route.builder().name("Criar usuario").httpMethod("POST").path("/users").build());
-            project.addRoute(Route.builder().name("Listar contas").httpMethod("get").path("/accounts").build());
+            Project project = persist("Customer Portal", true);
+            project.addRoute(Route.builder().name("List users").httpMethod("GET").path("/users").build());
+            project.addRoute(Route.builder().name("Create user").httpMethod("POST").path("/users").build());
+            project.addRoute(Route.builder().name("List accounts").httpMethod("get").path("/accounts").build());
 
             // ACT
             List<Route> found = findProjectRoutes.execute(project.getId(), "GET");
@@ -235,12 +235,12 @@ class ProjectUseCasesTest {
         }
 
         @Test
-        @DisplayName("deve devolver todas as rotas quando nenhum metodo e informado")
+        @DisplayName("should return every route when no method is given")
         void shouldReturnAllRoutesWithoutFilter() {
             // ARRANGE
-            Project project = persist("Portal do Cliente", true);
-            project.addRoute(Route.builder().name("Listar usuarios").httpMethod("GET").path("/users").build());
-            project.addRoute(Route.builder().name("Criar usuario").httpMethod("POST").path("/users").build());
+            Project project = persist("Customer Portal", true);
+            project.addRoute(Route.builder().name("List users").httpMethod("GET").path("/users").build());
+            project.addRoute(Route.builder().name("Create user").httpMethod("POST").path("/users").build());
 
             // ACT
             List<Route> found = findProjectRoutes.execute(project.getId(), null);

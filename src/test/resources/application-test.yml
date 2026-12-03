@@ -1,22 +1,9 @@
+# The datasource comes from TestcontainersConfiguration (a real PostgreSQL 16). Flyway, ddl-auto:
+# validate and the Spring Batch tables (migration V11) follow application.yml, as in production.
 spring:
   cloud:
     config:
       enabled: false
-  datasource:
-    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
-  jpa:
-    hibernate:
-      ddl-auto: create-drop
-    database-platform: org.hibernate.dialect.H2Dialect
-  flyway:
-    enabled: false
-  # Sem Flyway nos testes, o Batch cria as próprias tabelas no H2.
-  batch:
-    jdbc:
-      initialize-schema: embedded
 
 app:
   swagger:

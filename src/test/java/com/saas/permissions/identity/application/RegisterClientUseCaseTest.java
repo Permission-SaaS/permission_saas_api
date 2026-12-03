@@ -18,7 +18,7 @@ import com.saas.permissions.identity.domain.Client;
 import com.saas.permissions.identity.domain.ClientRepository;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("RegisterClientUseCaseTest")
+@DisplayName("RegisterClientUseCase")
 public class RegisterClientUseCaseTest {
 
     @Mock
@@ -33,14 +33,14 @@ public class RegisterClientUseCaseTest {
     private RegisterClientCommand validCommand() {
         return new RegisterClientCommand(
                 "Ana Silva", "ana@email.com", "11999990000",
-                "senha123", null, null);
+                "password123", null, null);
     }
 
     @Test
     @DisplayName("should register a new client successfully")
-    public void testRegisterClientSuccessfully() {
+    public void shouldRegisterClientSuccessfully() {
         when(clientRepository.existsByEmail("ana@email.com")).thenReturn(false);
-        when(passwordEncoder.encode("senha123")).thenReturn("hashedPassword");
+        when(passwordEncoder.encode("password123")).thenReturn("hashedPassword");
         when(clientRepository.save(any(Client.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Client registeredClient = useCase.execute(validCommand());

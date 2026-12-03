@@ -17,8 +17,8 @@ class ProjectTest {
 
     private Project projectWithRoles(int maxRoles, String... roleNames) {
         Project project = Project.builder()
-                .name("Portal do Cliente")
-                .description("Descricao original")
+                .name("Customer Portal")
+                .description("Original description")
                 .maxRoles(maxRoles)
                 .build();
 
@@ -34,23 +34,23 @@ class ProjectTest {
     class Update {
 
         @Test
-        @DisplayName("deve alterar nome, descricao e limite de cargos")
+        @DisplayName("should update name, description and role limit")
         void shouldUpdateAllFields() {
             // ARRANGE
             Project project = projectWithRoles(5, "Admin");
 
             // ACT
-            project.update("Portal Interno", "Nova descricao", 10);
+            project.update("Internal Portal", "New description", 10);
 
             // ASSERT
-            assertThat(project.getName()).isEqualTo("Portal Interno");
-            assertThat(project.getDescription()).isEqualTo("Nova descricao");
+            assertThat(project.getName()).isEqualTo("Internal Portal");
+            assertThat(project.getDescription()).isEqualTo("New description");
             assertThat(project.getMaxRoles()).isEqualTo(10);
             assertThat(project.getUpdatedAt()).isNotNull();
         }
 
         @Test
-        @DisplayName("deve manter o valor atual quando o campo vem nulo")
+        @DisplayName("should keep the current value when the field is null")
         void shouldKeepCurrentValueWhenFieldIsNull() {
             // ARRANGE
             Project project = projectWithRoles(5);
@@ -59,13 +59,13 @@ class ProjectTest {
             project.update(null, null, 8);
 
             // ASSERT
-            assertThat(project.getName()).isEqualTo("Portal do Cliente");
-            assertThat(project.getDescription()).isEqualTo("Descricao original");
+            assertThat(project.getName()).isEqualTo("Customer Portal");
+            assertThat(project.getDescription()).isEqualTo("Original description");
             assertThat(project.getMaxRoles()).isEqualTo(8);
         }
 
         @Test
-        @DisplayName("deve rejeitar nome em branco")
+        @DisplayName("should reject a blank name")
         void shouldRejectBlankName() {
             Project project = projectWithRoles(5);
 
@@ -75,7 +75,7 @@ class ProjectTest {
         }
 
         @Test
-        @DisplayName("deve rejeitar descricao em branco")
+        @DisplayName("should reject a blank description")
         void shouldRejectBlankDescription() {
             Project project = projectWithRoles(5);
 
@@ -85,7 +85,7 @@ class ProjectTest {
         }
 
         @Test
-        @DisplayName("deve rejeitar limite de cargos zero ou negativo")
+        @DisplayName("should reject a zero or negative role limit")
         void shouldRejectNonPositiveMaxRoles() {
             Project project = projectWithRoles(5);
 
@@ -99,10 +99,10 @@ class ProjectTest {
         }
 
         @Test
-        @DisplayName("deve rejeitar limite menor que os cargos ja cadastrados")
+        @DisplayName("should reject a limit lower than the current number of roles")
         void shouldRejectMaxRolesBelowCurrentRoles() {
             // ARRANGE
-            Project project = projectWithRoles(5, "Admin", "Editor", "Leitor");
+            Project project = projectWithRoles(5, "Admin", "Editor", "Reader");
 
             // ACT + ASSERT
             assertThatThrownBy(() -> project.update(null, null, 2))
@@ -110,7 +110,7 @@ class ProjectTest {
         }
 
         @Test
-        @DisplayName("deve aceitar limite igual aos cargos ja cadastrados")
+        @DisplayName("should accept a limit equal to the current number of roles")
         void shouldAcceptMaxRolesEqualToCurrentRoles() {
             Project project = projectWithRoles(5, "Admin", "Editor");
 
@@ -120,32 +120,32 @@ class ProjectTest {
         }
 
         @Test
-        @DisplayName("nao deve alterar campo algum quando uma validacao falha")
+        @DisplayName("should not change any field when a validation fails")
         void shouldNotMutateAggregateWhenValidationFails() {
             // ARRANGE
-            Project project = projectWithRoles(5, "Admin", "Editor", "Leitor");
+            Project project = projectWithRoles(5, "Admin", "Editor", "Reader");
             var updatedAtBefore = project.getUpdatedAt();
 
             // ACT
-            assertThatThrownBy(() -> project.update("Portal Interno", "Nova descricao", 2))
+            assertThatThrownBy(() -> project.update("Internal Portal", "New description", 2))
                     .isInstanceOf(PlanLimitExceededException.class);
 
             // ASSERT
-            assertThat(project.getName()).isEqualTo("Portal do Cliente");
-            assertThat(project.getDescription()).isEqualTo("Descricao original");
+            assertThat(project.getName()).isEqualTo("Customer Portal");
+            assertThat(project.getDescription()).isEqualTo("Original description");
             assertThat(project.getMaxRoles()).isEqualTo(5);
             assertThat(project.getUpdatedAt()).isEqualTo(updatedAtBefore);
         }
 
         @Test
-        @DisplayName("deve rejeitar alteracao em projeto excluido")
+        @DisplayName("should reject updating a deleted project")
         void shouldRejectUpdateOnDeletedProject() {
             // ARRANGE
             Project project = projectWithRoles(5);
             project.delete();
 
             // ACT + ASSERT
-            assertThatThrownBy(() -> project.update("Portal Interno", null, null))
+            assertThatThrownBy(() -> project.update("Internal Portal", null, null))
                     .isInstanceOf(ProjectAlreadyDeletedException.class);
         }
     }

@@ -10,8 +10,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
+import com.saas.permissions.TestcontainersConfiguration;
 import com.saas.permissions.project.domain.project.Project;
 import com.saas.permissions.project.domain.project.ProjectRepository;
 import com.saas.permissions.project.domain.role.Role;
@@ -20,6 +22,7 @@ import com.saas.permissions.project.domain.route.Route;
 
 @SpringBootTest
 @ActiveProfiles("test")
+@Import(TestcontainersConfiguration.class)
 @DisplayName("ProjectRepositoryAdapter (IT)")
 class ProjectRepositoryAdapterIT {
 
@@ -30,22 +33,22 @@ class ProjectRepositoryAdapterIT {
         return Project.builder()
                 .clientId(UUID.randomUUID())
                 .name(name)
-                .description("Descricao de " + name)
+                .description("Description of " + name)
                 .maxRoles(5)
                 .build();
     }
 
     @Nested
-    @DisplayName("relacionamento um-para-muitos")
+    @DisplayName("one-to-many relationship")
     class OneToMany {
 
         @Test
-        @DisplayName("deve gravar e recarregar o projeto com seus cargos e rotas")
+        @DisplayName("should save and reload the project with its roles and routes")
         void shouldPersistAggregate() {
             // ARRANGE
             Project project = newProject("Portal " + UUID.randomUUID());
-            project.addRole(Role.builder().name("ADMIN").description("Administrador").build());
-            project.addRoute(Route.builder().name("Listar").httpMethod("GET").path("/produtos").build());
+            project.addRole(Role.builder().name("ADMIN").description("Administrator").build());
+            project.addRoute(Route.builder().name("List").httpMethod("GET").path("/products").build());
 
             // ACT
             projectRepository.save(project);
@@ -53,13 +56,13 @@ class ProjectRepositoryAdapterIT {
 
             // ASSERT
             assertThat(reloaded.getRoles()).extracting(Role::getName).containsExactly("ADMIN");
-            assertThat(reloaded.getRoutes()).extracting(Route::getPath).containsExactly("/produtos");
+            assertThat(reloaded.getRoutes()).extracting(Route::getPath).containsExactly("/products");
             assertThat(reloaded.getRoles().get(0).getProjectId()).isEqualTo(project.getId());
             assertThat(reloaded.getRoutes().get(0).getProjectId()).isEqualTo(project.getId());
         }
 
         @Test
-        @DisplayName("deve refletir cargo adicionado a um projeto ja gravado")
+        @DisplayName("should persist a role added to an already saved project")
         void shouldAppendChildOnUpdate() {
             // ARRANGE
             Project project = newProject("Portal " + UUID.randomUUID());
@@ -68,27 +71,27 @@ class ProjectRepositoryAdapterIT {
 
             // ACT
             Project loaded = projectRepository.findById(project.getId()).orElseThrow();
-            loaded.addRole(Role.builder().name("VENDEDOR").build());
+            loaded.addRole(Role.builder().name("SELLER").build());
             projectRepository.save(loaded);
 
             // ASSERT
             Project reloaded = projectRepository.findById(project.getId()).orElseThrow();
             assertThat(reloaded.getRoles()).extracting(Role::getName)
-                    .containsExactlyInAnyOrder("ADMIN", "VENDEDOR");
+                    .containsExactlyInAnyOrder("ADMIN", "SELLER");
         }
     }
 
     @Nested
-    @DisplayName("associacao Role x Route com historico")
+    @DisplayName("Role x Route grants with history")
     class RolePermissions {
 
         @Test
-        @DisplayName("deve gravar e recarregar a concessao de uma rota a um cargo")
+        @DisplayName("should save and reload a route grant to a role")
         void shouldPersistGrant() {
             // ARRANGE
             Project project = newProject("Portal " + UUID.randomUUID());
-            Role role = Role.builder().name("VENDEDOR").build();
-            Route route = Route.builder().name("Listar").httpMethod("GET").path("/produtos").build();
+            Role role = Role.builder().name("SELLER").build();
+            Route route = Route.builder().name("List").httpMethod("GET").path("/products").build();
             project.addRole(role);
             project.addRoute(route);
             project.grantRouteToRole(role.getId(), route.getId());
@@ -104,12 +107,12 @@ class ProjectRepositoryAdapterIT {
         }
 
         @Test
-        @DisplayName("deve preservar a linha revogada como historico e aceitar uma nova concessao")
+        @DisplayName("should keep the revoked grant as history and accept a new grant")
         void shouldKeepRevokedGrantAsHistory() {
             // ARRANGE
             Project project = newProject("Portal " + UUID.randomUUID());
-            Role role = Role.builder().name("VENDEDOR").build();
-            Route route = Route.builder().name("Listar").httpMethod("GET").path("/produtos").build();
+            Role role = Role.builder().name("SELLER").build();
+            Route route = Route.builder().name("List").httpMethod("GET").path("/products").build();
             project.addRole(role);
             project.addRoute(route);
             project.grantRouteToRole(role.getId(), route.getId());
@@ -134,12 +137,12 @@ class ProjectRepositoryAdapterIT {
         }
 
         @Test
-        @DisplayName("nao deve permitir acesso a uma rota sem concessao")
+        @DisplayName("should deny access to a route without a grant")
         void shouldDenyWithoutGrant() {
             // ARRANGE
             Project project = newProject("Portal " + UUID.randomUUID());
-            Role role = Role.builder().name("VENDEDOR").build();
-            Route route = Route.builder().name("Remover").httpMethod("DELETE").path("/produtos/1").build();
+            Role role = Role.builder().name("SELLER").build();
+            Route route = Route.builder().name("Remove").httpMethod("DELETE").path("/products/1").build();
             project.addRole(role);
             project.addRoute(route);
 
@@ -153,29 +156,29 @@ class ProjectRepositoryAdapterIT {
     }
 
     @Nested
-    @DisplayName("consultas derivadas")
+    @DisplayName("derived queries")
     class DerivedQueries {
 
         @Test
-        @DisplayName("deve filtrar por trecho do nome ignorando maiusculas")
+        @DisplayName("should filter by part of the name, ignoring case")
         void shouldSearchByName() {
             // ARRANGE
             String marker = UUID.randomUUID().toString().substring(0, 8);
-            projectRepository.save(newProject("Contabil " + marker));
-            projectRepository.save(newProject("Estoque " + marker));
+            projectRepository.save(newProject("Accounting " + marker));
+            projectRepository.save(newProject("Inventory " + marker));
 
             // ACT
-            List<Project> found = projectRepository.searchByName("CONTABIL " + marker);
+            List<Project> found = projectRepository.searchByName("ACCOUNTING " + marker);
 
             // ASSERT
-            assertThat(found).extracting(Project::getName).containsExactly("Contabil " + marker);
+            assertThat(found).extracting(Project::getName).containsExactly("Accounting " + marker);
         }
 
         @Test
-        @DisplayName("nao deve devolver projetos excluidos logicamente")
+        @DisplayName("should not return soft-deleted projects")
         void shouldHideSoftDeleted() {
             // ARRANGE
-            Project project = newProject("Excluido " + UUID.randomUUID());
+            Project project = newProject("Deleted " + UUID.randomUUID());
             projectRepository.save(project);
             project.delete();
             projectRepository.save(project);
@@ -190,16 +193,16 @@ class ProjectRepositoryAdapterIT {
     }
 
     @Nested
-    @DisplayName("remocao definitiva")
+    @DisplayName("purge")
     class Purge {
 
         @Test
-        @DisplayName("deve remover em cascata os cargos e as rotas do projeto")
+        @DisplayName("should cascade the removal to the project's roles and routes")
         void shouldCascadeDelete() {
             // ARRANGE
-            Project project = newProject("Descartavel " + UUID.randomUUID());
+            Project project = newProject("Disposable " + UUID.randomUUID());
             project.addRole(Role.builder().name("ADMIN").build());
-            project.addRoute(Route.builder().name("Listar").httpMethod("GET").path("/x").build());
+            project.addRoute(Route.builder().name("List").httpMethod("GET").path("/x").build());
             projectRepository.save(project);
 
             // ACT
