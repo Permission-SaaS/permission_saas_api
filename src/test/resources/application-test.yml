@@ -6,6 +6,8 @@ spring:
       enabled: false
 
 app:
+  jwt:
+    secret: test-only-secret-at-least-32-bytes-long
   swagger:
     username: test
     password: test

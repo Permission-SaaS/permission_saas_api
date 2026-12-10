@@ -23,8 +23,8 @@ spring:
       hibernate:
         format_sql: true
 
-  # OAuth2/JWT não são usados pelo fluxo implementado (fora de escopo), mas o client
-  # do Google precisa de um valor não vazio para o contexto subir.
+  # Google login is not used yet (planned for later), but the Google client needs a
+  # non-empty value for the context to start.
   security:
     oauth2:
       client:
@@ -36,7 +36,8 @@ spring:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:dev-only-secret}
+    # HS256 needs at least 32 bytes (JwtProperties rejects anything shorter).
+    secret: ${JWT_SECRET:dev-only-secret-not-for-production-use-0001}
   swagger:
     username: ${SWAGGER_USERNAME:admin}
     password: ${SWAGGER_PASSWORD:admin123}

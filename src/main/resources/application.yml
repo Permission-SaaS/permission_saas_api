@@ -45,9 +45,12 @@ spring:
   rabbitmq:
     connection-timeout: 1s
 
+# How long each token is valid (read by JwtProperties). The access token travels on
+# every request, so it lives briefly; the refresh token only asks for a new access token.
 app:
   jwt:
-    expiration-ms: 3600000
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
 
 # Fila em que a aplicação publica cada validação de permissão para o audit-service.
 audit:
