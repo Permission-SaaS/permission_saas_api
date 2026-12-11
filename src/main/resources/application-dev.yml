@@ -38,6 +38,11 @@ app:
   jwt:
     # HS256 needs at least 32 bytes (JwtProperties rejects anything shorter).
     secret: ${JWT_SECRET:dev-only-secret-not-for-production-use-0001}
+  cors:
+    # The Vite dev server. Its proxy keeps the browser on one origin, but it forwards the
+    # Origin header, so Spring still checks it.
+    allowed-origins:
+      - http://localhost:5173
   swagger:
     username: ${SWAGGER_USERNAME:admin}
     password: ${SWAGGER_PASSWORD:admin123}

@@ -287,6 +287,8 @@ Duas camadas de tipos, para conciliar "handler genérico por categoria HTTP" com
 
 Formato de resposta único: `shared/api/dto/ErrorResponse` (`status`, `error`, `message`, `timestamp`).
 
+**O 401 e o 403 não passam pelo `GlobalExceptionHandler`.** Um `@RestControllerAdvice` só vê exceções lançadas dentro de um controller, e uma requisição sem token ou com token inválido para nos filtros do Spring Security, antes de chegar a um. Quem escreve esses dois status é o `shared/api/SecurityErrorHandler`, que é o `AuthenticationEntryPoint` (401) e o `AccessDeniedHandler` (403) da cadeia da API: ele chama antes os handlers do Bearer token do Spring, para manter o cabeçalho `WWW-Authenticate: Bearer`, e escreve o mesmo `ErrorResponse`. A mensagem é `Authentication required` (sem token) ou `Invalid or expired token` (token adulterado, vencido ou malformado). A exceção é o `403 Invalid CORS request`, em texto puro, escrito pelo filtro de CORS do Spring para uma origem fora da lista.
+
 **Por que duas camadas:** se cada módulo lançasse `BusinessRuleException("texto solto")` diretamente, o texto ficaria espalhado pelos use cases e duplicado sempre que o mesmo erro fosse lançado de dois lugares. Concentrar cada exceção concreta no módulo do domínio que ela descreve (seguindo a mesma regra de ouro de `ARCHITECTURE.md` — `domain` não conhece HTTP) deixa o `throw` autoexplicativo e a mensagem con­sistente em um único lugar; a categoria abstrata em `shared` é só o que o `GlobalExceptionHandler` precisa para decidir o status HTTP, sem precisar de um `@ExceptionHandler` por exceção concreta.
 
 **Como estender:**
@@ -311,13 +313,28 @@ Onde cada princípio aparece no código:
 
 ---
 
-## Segurança do Swagger UI
+## Segurança
 
-`SecurityConfig` deixa todo o restante da API com `permitAll()` (autenticação real de cliente é trabalho futuro, ver o [`PLAN.md` da disciplina de Clean Code](https://github.com/Permission-SaaS/permission_saas/blob/main/docs/clean_code_e_padroes_de_projeto/PLAN.md)), mas `/swagger-ui/**` e `/v3/api-docs/**` exigem HTTP Basic com um usuário fixo em memória (`InMemoryUserDetailsManager`), configurado via `app.swagger.username` / `app.swagger.password` (env vars `SWAGGER_USERNAME` / `SWAGGER_PASSWORD`; default `admin` / `admin123` só no profile `dev`, obrigatórias no `prod` — ADR-011). `/actuator/**` continua liberado.
+Desde o bloco 3 da disciplina Full Stack (dezembro de 2026), a API exige um JWT. O `shared/infrastructure/SecurityConfig` monta **duas cadeias de filtros**, e o Spring consulta as duas na ordem do `@Order`: a primeira cujo `securityMatcher` casa com o caminho atende a requisição, e a outra nem a vê.
 
-**Por quê:** a documentação interativa expõe todos os endpoints e facilita descoberta/abuso se ficar pública; como login/JWT de cliente está fora de escopo desta entrega, HTTP Basic com um usuário fixo é a menor solução que já impede acesso não autenticado ao Swagger sem implementar um fluxo de autenticação completo.
+| Cadeia | Caminhos | Como se entra |
+|---|---|---|
+| `swaggerChain` (`@Order(1)`) | `/swagger-ui/**`, `/swagger-ui.html`, `/v3/api-docs/**` | HTTP Basic com um usuário fixo em memória (`InMemoryUserDetailsManager`), configurado via `app.swagger.username` / `app.swagger.password` (env vars `SWAGGER_USERNAME` / `SWAGGER_PASSWORD`; default `admin` / `admin123` só no profile `dev`, obrigatórias no `prod` — ADR-011) |
+| `apiChain` (`@Order(2)`) | todo o resto | o access token no cabeçalho `Authorization: Bearer`, conferido pelo resource server do Spring Security |
 
-O grupo `public` do `SwaggerConfig` (`GroupedOpenApi`) é só rotulagem de agrupamento do OpenAPI — não tem relação com controle de acesso, que é feito inteiramente pelo `SecurityFilterChain`.
+**Por que duas cadeias:** numa cadeia só, com o Basic e o Bearer juntos, as duas formas de login valeriam em todas as rotas, e o usuário do Swagger chamaria `/projects` sem ser um cliente. Separadas, o Basic só abre a documentação.
+
+**Na cadeia da API**, são públicos: `POST /clients/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /plans`, `GET /plans/{planId}`, `GET /ping`, `GET /actuator/health` e `POST /validate-permission`, que é chamado de sistema para sistema e confere a `ApiKey` do corpo no próprio caso de uso. Todo o resto exige o token, inclusive uma URL que não existe (sem token, ela responde 401, e não 404). Um erro encaminhado para o `/error` também é liberado, para manter o status real em vez de virar 401.
+
+- **O token:** o `JwtConfig` monta o `JwtEncoder` e o `JwtDecoder` com HS256 e o segredo `app.jwt.secret`, e o `JwtProperties` recusa a subida com um segredo de menos de 32 bytes. O decoder fixa o algoritmo, e um token assinado com outro é recusado.
+- **O Bearer ignorado nas rotas de credencial:** o filtro do resource server confere qualquer token que encontre **antes** de as regras de `permitAll()` serem lidas. Um access vencido mandado junto com o refresh levaria 401, e o refresh nunca rodaria. Por isso, o `BearerTokenResolver` da cadeia ignora o cabeçalho em `/auth/login`, `/auth/refresh` e `/auth/logout`, que se autenticam pela senha ou pelo cookie.
+- **CORS:** o `CorsConfig` libera só as origens de `app.cors.allowed-origins` (o `CorsProperties` recusa uma lista vazia ou com `*`), com credenciais, para o cookie do refresh. A lista é exigida mesmo com o front atrás de um proxy (o do Vite ou o nginx): o proxy repassa o cabeçalho `Origin` do navegador e troca o `Host`, então o Spring vê uma requisição entre origens e recusa um `POST` de uma origem fora da lista com `403 Invalid CORS request`. O dev lista o Vite (`application-dev.yml`); o Compose, o nginx (`config-repo/permission-service-prod.yml`).
+- **Sem sessão e sem CSRF:** a cadeia é `STATELESS`, e o token vem num cabeçalho, que uma requisição forjada por outro site não consegue acrescentar. O logout padrão do Spring (`POST /logout`) fica desligado.
+- **Metadados do resource server:** o Spring Security 7 publica o `/.well-known/oauth-protected-resource` (RFC 9728), citado no `WWW-Authenticate` do 401. O `SecurityConfig` corrige o campo que, por padrão, diz que os tokens são presos a um certificado TLS de cliente.
+
+O botão *Authorize* do Swagger vem do esquema `bearer-jwt` declarado no `SwaggerConfig`: o token colado ali vai em todo *Try it out*. O grupo `public` do `SwaggerConfig` (`GroupedOpenApi`) é só rotulagem de agrupamento do OpenAPI — não tem relação com controle de acesso, que é feito inteiramente pelo `SecurityFilterChain`.
+
+Nos testes, o `jwt()` do `spring-security-test` põe um JWT pronto no contexto de segurança da requisição, sem assinatura e sem login.
 
 ---
 
@@ -330,8 +347,10 @@ src/main/java/com/saas/permissions/
 │   │   ├── Mapper.java         # interface genérica Strategy
 │   │   └── exception/          # DomainException (abstrata), ResourceNotFoundException (abstrata, 404),
 │   │                          # BusinessRuleException (abstrata, 409) — só categorias, nunca lançadas direto
-│   ├── infrastructure/        # SecurityConfig
-│   └── api/                   # PingController, GlobalExceptionHandler (@RestControllerAdvice)
+│   ├── infrastructure/        # SecurityConfig, JwtConfig + JwtProperties, CorsConfig + CorsProperties,
+│   │                          # SwaggerConfig, AsyncConfig
+│   └── api/                   # PingController, GlobalExceptionHandler (@RestControllerAdvice),
+│                              # SecurityErrorHandler (401 e 403 dos filtros)
 │       └── dto/                # ErrorResponse.java
 │
 ├── identity/

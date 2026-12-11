@@ -8,6 +8,9 @@ spring:
 app:
   jwt:
     secret: test-only-secret-at-least-32-bytes-long
+  cors:
+    allowed-origins:
+      - http://localhost:5173
   swagger:
     username: test
     password: test

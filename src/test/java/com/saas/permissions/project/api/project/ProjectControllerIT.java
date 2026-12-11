@@ -1,6 +1,7 @@
 package com.saas.permissions.project.api.project;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 
 import java.util.UUID;
 
@@ -26,6 +27,10 @@ import com.saas.permissions.TestcontainersConfiguration;
  * <p>
  * Every test creates its own data with a unique name, so the tests do not depend on each other or on
  * the order they run in.
+ *
+ * <p>
+ * Every request carries a test JWT ({@code jwt()}), since the API requires one. It is built straight into the
+ * security context, so it needs no signature and no login.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -42,7 +47,7 @@ class ProjectControllerIT {
     }
 
     private MvcTestResult postProject(String json) {
-        return mvc.post().uri("/projects").contentType(MediaType.APPLICATION_JSON).content(json).exchange();
+        return mvc.post().with(jwt()).uri("/projects").contentType(MediaType.APPLICATION_JSON).content(json).exchange();
     }
 
     private String createProject(String name, int maxRoles) throws Exception {
@@ -56,7 +61,7 @@ class ProjectControllerIT {
     }
 
     private void addRole(String projectId, String roleName) {
-        assertThat(mvc.post().uri("/projects/{id}/roles", projectId)
+        assertThat(mvc.post().with(jwt()).uri("/projects/{id}/roles", projectId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"name": "%s"}
@@ -65,7 +70,7 @@ class ProjectControllerIT {
     }
 
     private MvcTestResult putProject(String projectId, String json) {
-        return mvc.put().uri("/projects/{id}", projectId)
+        return mvc.put().with(jwt()).uri("/projects/{id}", projectId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json)
                 .exchange();
@@ -134,7 +139,7 @@ class ProjectControllerIT {
             String name = uniqueName("Billing");
             String id = createProject(name, 3);
 
-            assertThat(mvc.get().uri("/projects/{id}", id))
+            assertThat(mvc.get().with(jwt()).uri("/projects/{id}", id))
                     .hasStatusOk()
                     .bodyJson().extractingPath("$.name").isEqualTo(name);
         }
@@ -142,7 +147,7 @@ class ProjectControllerIT {
         @Test
         @DisplayName("should return 404 when the project does not exist")
         void shouldReturn404ForUnknownProject() {
-            assertThat(mvc.get().uri("/projects/{id}", UUID.randomUUID())).hasStatus(HttpStatus.NOT_FOUND);
+            assertThat(mvc.get().with(jwt()).uri("/projects/{id}", UUID.randomUUID())).hasStatus(HttpStatus.NOT_FOUND);
         }
 
         @Test
@@ -152,7 +157,7 @@ class ProjectControllerIT {
             createProject("Accounting " + marker, 3);
             createProject("Inventory " + marker, 3);
 
-            assertThat(mvc.get().uri("/projects").param("name", "ACCOUNTING " + marker))
+            assertThat(mvc.get().with(jwt()).uri("/projects").param("name", "ACCOUNTING " + marker))
                     .hasStatusOk()
                     .bodyJson().extractingPath("$[*].name").asArray().containsExactly("Accounting " + marker);
         }
@@ -162,9 +167,9 @@ class ProjectControllerIT {
         void shouldNotListDeletedProjects() throws Exception {
             String name = uniqueName("Deleted");
             String id = createProject(name, 3);
-            assertThat(mvc.delete().uri("/projects/{id}", id)).hasStatus(HttpStatus.NO_CONTENT);
+            assertThat(mvc.delete().with(jwt()).uri("/projects/{id}", id)).hasStatus(HttpStatus.NO_CONTENT);
 
-            assertThat(mvc.get().uri("/projects").param("name", name))
+            assertThat(mvc.get().with(jwt()).uri("/projects").param("name", name))
                     .hasStatusOk()
                     .bodyJson().extractingPath("$").asArray().isEmpty();
         }
@@ -231,7 +236,7 @@ class ProjectControllerIT {
 
             // ASSERT
             assertThat(result).hasStatus(HttpStatus.CONFLICT);
-            assertThat(mvc.get().uri("/projects/{id}", id))
+            assertThat(mvc.get().with(jwt()).uri("/projects/{id}", id))
                     .bodyJson().extractingPath("$.maxRoles").asNumber().isEqualTo(5);
         }
 
@@ -247,7 +252,7 @@ class ProjectControllerIT {
         @DisplayName("should return 404 when the project was deleted")
         void shouldReturn404ForDeletedProject() throws Exception {
             String id = createProject(uniqueName("Gone"), 3);
-            assertThat(mvc.delete().uri("/projects/{id}", id)).hasStatus(HttpStatus.NO_CONTENT);
+            assertThat(mvc.delete().with(jwt()).uri("/projects/{id}", id)).hasStatus(HttpStatus.NO_CONTENT);
 
             assertThat(putProject(id, """
                     {"maxRoles": 3}
@@ -264,17 +269,17 @@ class ProjectControllerIT {
         void shouldSoftDelete() throws Exception {
             String id = createProject(uniqueName("Temporary"), 3);
 
-            assertThat(mvc.delete().uri("/projects/{id}", id)).hasStatus(HttpStatus.NO_CONTENT);
-            assertThat(mvc.get().uri("/projects/{id}", id)).hasStatus(HttpStatus.NOT_FOUND);
+            assertThat(mvc.delete().with(jwt()).uri("/projects/{id}", id)).hasStatus(HttpStatus.NO_CONTENT);
+            assertThat(mvc.get().with(jwt()).uri("/projects/{id}", id)).hasStatus(HttpStatus.NOT_FOUND);
         }
 
         @Test
         @DisplayName("should return 404 when the project is deleted twice")
         void shouldReturn404OnSecondDelete() throws Exception {
             String id = createProject(uniqueName("Twice"), 3);
-            assertThat(mvc.delete().uri("/projects/{id}", id)).hasStatus(HttpStatus.NO_CONTENT);
+            assertThat(mvc.delete().with(jwt()).uri("/projects/{id}", id)).hasStatus(HttpStatus.NO_CONTENT);
 
-            assertThat(mvc.delete().uri("/projects/{id}", id)).hasStatus(HttpStatus.NOT_FOUND);
+            assertThat(mvc.delete().with(jwt()).uri("/projects/{id}", id)).hasStatus(HttpStatus.NOT_FOUND);
         }
     }
 
@@ -288,9 +293,9 @@ class ProjectControllerIT {
             String id = createProject(uniqueName("Disposable"), 3);
             addRole(id, "ADMIN");
 
-            assertThat(mvc.delete().uri("/projects/{id}/purge", id)).hasStatus(HttpStatus.NO_CONTENT);
-            assertThat(mvc.get().uri("/projects/{id}", id)).hasStatus(HttpStatus.NOT_FOUND);
-            assertThat(mvc.delete().uri("/projects/{id}/purge", id)).hasStatus(HttpStatus.NOT_FOUND);
+            assertThat(mvc.delete().with(jwt()).uri("/projects/{id}/purge", id)).hasStatus(HttpStatus.NO_CONTENT);
+            assertThat(mvc.get().with(jwt()).uri("/projects/{id}", id)).hasStatus(HttpStatus.NOT_FOUND);
+            assertThat(mvc.delete().with(jwt()).uri("/projects/{id}/purge", id)).hasStatus(HttpStatus.NOT_FOUND);
         }
     }
 
@@ -301,7 +306,7 @@ class ProjectControllerIT {
         @Test
         @DisplayName("should return 400 when the id in the path is not a UUID")
         void shouldReturn400ForInvalidId() {
-            assertThat(mvc.get().uri("/projects/not-a-uuid"))
+            assertThat(mvc.get().with(jwt()).uri("/projects/not-a-uuid"))
                     .hasStatus(HttpStatus.BAD_REQUEST)
                     .bodyJson().extractingPath("$.status").asNumber().isEqualTo(400);
         }
@@ -309,7 +314,7 @@ class ProjectControllerIT {
         @Test
         @DisplayName("should return 405 when the HTTP method is not supported")
         void shouldReturn405ForUnsupportedMethod() {
-            assertThat(mvc.patch().uri("/projects"))
+            assertThat(mvc.patch().with(jwt()).uri("/projects"))
                     .hasStatus(HttpStatus.METHOD_NOT_ALLOWED)
                     .bodyJson().extractingPath("$.status").asNumber().isEqualTo(405);
         }
@@ -317,7 +322,7 @@ class ProjectControllerIT {
         @Test
         @DisplayName("should return 404 when the URL does not exist")
         void shouldReturn404ForUnknownUrl() {
-            assertThat(mvc.get().uri("/does-not-exist"))
+            assertThat(mvc.get().with(jwt()).uri("/does-not-exist"))
                     .hasStatus(HttpStatus.NOT_FOUND)
                     .bodyJson().extractingPath("$.status").asNumber().isEqualTo(404);
         }
@@ -325,7 +330,7 @@ class ProjectControllerIT {
         @Test
         @DisplayName("should return 415 when the body is not JSON")
         void shouldReturn415ForUnsupportedContentType() {
-            assertThat(mvc.post().uri("/projects").contentType(MediaType.TEXT_PLAIN).content("name=x"))
+            assertThat(mvc.post().with(jwt()).uri("/projects").contentType(MediaType.TEXT_PLAIN).content("name=x"))
                     .hasStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
                     .bodyJson().extractingPath("$.status").asNumber().isEqualTo(415);
         }
