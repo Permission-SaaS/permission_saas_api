@@ -1,11 +1,11 @@
-package com.saas.permissions.identity.infrastructure;
+package com.saas.permissions.identity.infrastructure.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.saas.permissions.TestcontainersConfiguration;
-import com.saas.permissions.identity.domain.AuthProvider;
-import com.saas.permissions.identity.domain.Client;
-import com.saas.permissions.identity.domain.ClientRepository;
+import com.saas.permissions.identity.domain.client.AuthProvider;
+import com.saas.permissions.identity.domain.client.Client;
+import com.saas.permissions.identity.domain.client.ClientRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

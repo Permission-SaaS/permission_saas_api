@@ -141,13 +141,13 @@ sobe um container só. Os testes de unidade não sobem o Spring e não precisam 
 ### Exemplo: RegisterClientUseCaseTest
 
 ```java
-// src/test/java/com/saas/permissions/identity/application/RegisterClientUseCaseTest.java
-package com.saas.permissions.identity.application;
+// src/test/java/com/saas/permissions/identity/application/client/RegisterClientUseCaseTest.java
+package com.saas.permissions.identity.application.client;
 
-import com.saas.permissions.identity.application.command.RegisterClientCommand;
-import com.saas.permissions.identity.domain.AuthProvider;
-import com.saas.permissions.identity.domain.Client;
-import com.saas.permissions.identity.domain.ClientRepository;
+import com.saas.permissions.identity.application.client.command.RegisterClientCommand;
+import com.saas.permissions.identity.domain.client.AuthProvider;
+import com.saas.permissions.identity.domain.client.Client;
+import com.saas.permissions.identity.domain.client.ClientRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -260,8 +260,8 @@ Testa regras que vivem direto nas entidades ou value objects, sem mock algum.
 ### Exemplo: ClientTest
 
 ```java
-// src/test/java/com/saas/permissions/identity/domain/ClientTest.java
-package com.saas.permissions.identity.domain;
+// src/test/java/com/saas/permissions/identity/domain/client/ClientTest.java
+package com.saas.permissions.identity.domain.client;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -306,16 +306,16 @@ Testa se o endpoint HTTP faz a coisa certa: lê o body, converte para command, c
 ### Exemplo: ClientControllerTest
 
 ```java
-// src/test/java/com/saas/permissions/identity/api/ClientControllerTest.java
-package com.saas.permissions.identity.api;
+// src/test/java/com/saas/permissions/identity/api/client/ClientControllerTest.java
+package com.saas.permissions.identity.api.client;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.saas.permissions.identity.api.mapper.ClientResponseMapper;
-import com.saas.permissions.identity.api.mapper.RegisterClientMapper;
-import com.saas.permissions.identity.application.RegisterClientUseCase;
-import com.saas.permissions.identity.domain.AuthProvider;
-import com.saas.permissions.identity.domain.Client;
-import com.saas.permissions.identity.domain.ClientStatus;
+import com.saas.permissions.identity.api.client.mapper.ClientResponseMapper;
+import com.saas.permissions.identity.api.client.mapper.RegisterClientMapper;
+import com.saas.permissions.identity.application.client.RegisterClientUseCase;
+import com.saas.permissions.identity.domain.client.AuthProvider;
+import com.saas.permissions.identity.domain.client.Client;
+import com.saas.permissions.identity.domain.client.ClientStatus;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -373,7 +373,7 @@ class ClientControllerTest {
         when(registerClientMapper.map(any())).thenReturn(null);     // mapper é testado à parte
         when(registerClientUseCase.execute(any())).thenReturn(savedClient);
         when(clientResponseMapper.map(any())).thenReturn(
-            new com.saas.permissions.identity.api.dto.ClientResponse(
+            new com.saas.permissions.identity.api.client.dto.ClientResponse(
                 savedClient.getId(), "Ana Silva", "ana@email.com", ClientStatus.active
             )
         );
@@ -426,12 +426,12 @@ Testa se o adapter JPA está mapeando corretamente os dados para o banco.
 Os testes geram nomes com `UUID.randomUUID()` porque compartilham o mesmo PostgreSQL dentro da execução — cada caso precisa achar só os seus próprios dados.
 
 ```java
-// src/test/java/com/saas/permissions/identity/infrastructure/ClientRepositoryAdapterIT.java
-package com.saas.permissions.identity.infrastructure;
+// src/test/java/com/saas/permissions/identity/infrastructure/client/ClientRepositoryAdapterIT.java
+package com.saas.permissions.identity.infrastructure.client;
 
-import com.saas.permissions.identity.domain.AuthProvider;
-import com.saas.permissions.identity.domain.Client;
-import com.saas.permissions.identity.domain.ClientRepository;
+import com.saas.permissions.identity.domain.client.AuthProvider;
+import com.saas.permissions.identity.domain.client.Client;
+import com.saas.permissions.identity.domain.client.ClientRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

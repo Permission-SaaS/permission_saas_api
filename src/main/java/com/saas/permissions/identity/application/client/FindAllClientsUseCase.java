@@ -1,11 +1,11 @@
-package com.saas.permissions.identity.application;
+package com.saas.permissions.identity.application.client;
 
 import java.util.List;
 
 import org.springframework.stereotype.Service;
 
-import com.saas.permissions.identity.domain.Client;
-import com.saas.permissions.identity.domain.ClientRepository;
+import com.saas.permissions.identity.domain.client.Client;
+import com.saas.permissions.identity.domain.client.ClientRepository;
 
 import lombok.RequiredArgsConstructor;
 

@@ -1,4 +1,4 @@
-package com.saas.permissions.identity.api.dto;
+package com.saas.permissions.identity.api.client.dto;
 
 import java.util.UUID;
 

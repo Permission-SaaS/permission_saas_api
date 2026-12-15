@@ -245,8 +245,8 @@ Duas camadas de tipos, para conciliar "handler genérico por categoria HTTP" com
 
    | Exceção | Módulo/pacote | Extends | Uso |
    |---|---|---|---|
-   | `ClientNotFoundException` | `identity/domain/exception/` | `ResourceNotFoundException` | `FindClientByIdUseCase` |
-   | `EmailAlreadyInUseException` | `identity/domain/exception/` | `BusinessRuleException` | `RegisterClientUseCase` — recebe o email no construtor e monta a mensagem internamente |
+   | `ClientNotFoundException` | `identity/domain/client/exception/` | `ResourceNotFoundException` | `FindClientByIdUseCase` |
+   | `EmailAlreadyInUseException` | `identity/domain/client/exception/` | `BusinessRuleException` | `RegisterClientUseCase` — recebe o email no construtor e monta a mensagem internamente |
    | `PlanNotFoundException` | `billing/domain/plan/exception/` | `ResourceNotFoundException` | `FindPlanByIdUseCase` |
    | `PaymentDeclinedException` | `billing/domain/subscription/exception/` | `BusinessRuleException` | `SubscribeToPlanUseCase` — recebe o `subscriptionId` |
    | `ActiveSubscriptionExistsException` | `billing/domain/subscription/exception/` | `BusinessRuleException` | `SubscribeToPlanUseCase.handleExistingSubscription` — recebe o `expiresAt` |
@@ -353,16 +353,21 @@ src/main/java/com/saas/permissions/
 │                              # SecurityErrorHandler (401 e 403 dos filtros)
 │       └── dto/                # ErrorResponse.java
 │
-├── identity/
-│   ├── domain/            # Client.java, ClientStatus.java, AuthProvider.java,
-│   │                      # ClientRepository.java (porta)
-│   │   └── exception/     # ClientNotFoundException, EmailAlreadyInUseException
-│   ├── application/       # RegisterClientUseCase.java
-│   │   └── command/       # RegisterClientCommand.java
-│   ├── infrastructure/    # ClientRepositoryAdapter.java, JpaClientRepository.java
-│   └── api/               # ClientController.java
-│       ├── dto/           # RegisterClientRequest.java, ClientResponse.java
-│       └── mapper/        # RegisterClientMapper.java, ClientResponseMapper.java
+├── identity/              # dividido em submódulos por agregado dentro de cada camada (client/)
+│   ├── domain/
+│   │   └── client/        # Client.java, ClientStatus.java, AuthProvider.java,
+│   │       │              # ClientRepository.java (porta)
+│   │       └── exception/ # ClientNotFoundException, EmailAlreadyInUseException
+│   ├── application/
+│   │   └── client/        # RegisterClientUseCase.java, FindClientByIdUseCase.java (@NamedInterface
+│   │       │              # "application.client", usada pelo billing), FindAllClientsUseCase.java
+│   │       └── command/   # RegisterClientCommand.java
+│   ├── infrastructure/
+│   │   └── client/        # ClientRepositoryAdapter.java, JpaClientRepository.java, ClientJpaEntity.java
+│   └── api/
+│       └── client/        # ClientController.java
+│           ├── dto/       # RegisterClientRequest.java, ClientResponse.java
+│           └── mapper/    # RegisterClientMapper.java, ClientResponseMapper.java
 │
 ├── billing/               # dividido em submódulos plan/ e subscription/ dentro de cada camada
 │   ├── domain/

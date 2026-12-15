@@ -1,13 +1,13 @@
-package com.saas.permissions.identity.application;
+package com.saas.permissions.identity.application.client;
 
 import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 
-import com.saas.permissions.identity.domain.Client;
-import com.saas.permissions.identity.domain.ClientRepository;
-import com.saas.permissions.identity.domain.exception.ClientNotFoundException;
+import com.saas.permissions.identity.domain.client.Client;
+import com.saas.permissions.identity.domain.client.ClientRepository;
+import com.saas.permissions.identity.domain.client.exception.ClientNotFoundException;
 
 import lombok.RequiredArgsConstructor;
 

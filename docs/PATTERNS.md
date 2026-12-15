@@ -10,13 +10,13 @@ Este arquivo documenta cada padrão de projeto (GoF) usado no sistema: onde vive
 
 ### Adapter — porta de repositório (`identity`)
 
-- **Onde:** `identity/domain/ClientRepository.java` (interface/porta) + `identity/infrastructure/ClientRepositoryAdapter.java` (implementação) + `identity/infrastructure/JpaClientRepository.java` (`extends JpaRepository`)
+- **Onde:** `identity/domain/client/ClientRepository.java` (interface/porta) + `identity/infrastructure/client/ClientRepositoryAdapter.java` (implementação) + `identity/infrastructure/client/JpaClientRepository.java` (`extends JpaRepository`)
 - **Por que:** o `RegisterClientUseCase` depende só da interface `ClientRepository`, nunca do Spring Data JPA diretamente. Isso mantém a camada `domain` livre de qualquer dependência de framework (regra de ouro da arquitetura, ver `ARCHITECTURE.md`).
 - **Como estender:** para trocar de banco ou adicionar cache, crie um novo `infrastructure/XxxRepositoryAdapter` que implemente `ClientRepository` — o use case não muda.
 
 ### Command Object (estilo CQRS) + Mapper — não é o GoF Command
 
-- **Onde:** `identity/application/command/RegisterClientCommand.java` (o "Command"), `identity/api/mapper/RegisterClientMapper.java` e `ClientResponseMapper.java` (conversão), `shared/domain/Mapper.java` (interface genérica `Mapper<I, O>`)
+- **Onde:** `identity/application/client/command/RegisterClientCommand.java` (o "Command"), `identity/api/client/mapper/RegisterClientMapper.java` e `ClientResponseMapper.java` (conversão), `shared/domain/Mapper.java` (interface genérica `Mapper<I, O>`)
 - **Fluxo:**
   ```
   RegisterClientRequest (api/dto)

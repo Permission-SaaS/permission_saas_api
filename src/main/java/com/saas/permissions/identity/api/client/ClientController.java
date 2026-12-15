@@ -1,4 +1,4 @@
-package com.saas.permissions.identity.api;
+package com.saas.permissions.identity.api.client;
 
 import java.util.List;
 import java.util.UUID;
@@ -12,13 +12,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.saas.permissions.identity.api.dto.ClientResponse;
-import com.saas.permissions.identity.api.dto.RegisterClientRequest;
-import com.saas.permissions.identity.api.mapper.ClientResponseMapper;
-import com.saas.permissions.identity.api.mapper.RegisterClientMapper;
-import com.saas.permissions.identity.application.FindAllClientsUseCase;
-import com.saas.permissions.identity.application.FindClientByIdUseCase;
-import com.saas.permissions.identity.application.RegisterClientUseCase;
+import com.saas.permissions.identity.api.client.dto.ClientResponse;
+import com.saas.permissions.identity.api.client.dto.RegisterClientRequest;
+import com.saas.permissions.identity.api.client.mapper.ClientResponseMapper;
+import com.saas.permissions.identity.api.client.mapper.RegisterClientMapper;
+import com.saas.permissions.identity.application.client.FindAllClientsUseCase;
+import com.saas.permissions.identity.application.client.FindClientByIdUseCase;
+import com.saas.permissions.identity.application.client.RegisterClientUseCase;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;

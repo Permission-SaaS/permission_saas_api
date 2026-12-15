@@ -1,6 +1,6 @@
-package com.saas.permissions.identity.application.command;
+package com.saas.permissions.identity.application.client.command;
 
-import com.saas.permissions.identity.domain.AuthProvider;
+import com.saas.permissions.identity.domain.client.AuthProvider;
 
 public record RegisterClientCommand(
         String name,

@@ -1,4 +1,4 @@
-package com.saas.permissions.identity.infrastructure;
+package com.saas.permissions.identity.infrastructure.client;
 
 import java.util.UUID;
 

@@ -1,4 +1,4 @@
-package com.saas.permissions.identity.domain.exception;
+package com.saas.permissions.identity.domain.client.exception;
 
 import com.saas.permissions.shared.domain.exception.ResourceNotFoundException;
 

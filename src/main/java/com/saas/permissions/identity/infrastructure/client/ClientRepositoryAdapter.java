@@ -1,4 +1,4 @@
-package com.saas.permissions.identity.infrastructure;
+package com.saas.permissions.identity.infrastructure.client;
 
 import java.util.List;
 import java.util.Optional;
@@ -6,8 +6,8 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Repository;
 
-import com.saas.permissions.identity.domain.Client;
-import com.saas.permissions.identity.domain.ClientRepository;
+import com.saas.permissions.identity.domain.client.Client;
+import com.saas.permissions.identity.domain.client.ClientRepository;
 
 import lombok.RequiredArgsConstructor;
 

@@ -22,7 +22,7 @@ import com.saas.permissions.billing.infrastructure.subscription.ApiKeyFactory;
 import com.saas.permissions.billing.application.plan.FindPlanByIdUseCase;
 import com.saas.permissions.billing.domain.subscription.exception.ActiveSubscriptionExistsException;
 import com.saas.permissions.billing.domain.subscription.exception.PaymentDeclinedException;
-import com.saas.permissions.identity.application.FindClientByIdUseCase;
+import com.saas.permissions.identity.application.client.FindClientByIdUseCase;
 
 import lombok.RequiredArgsConstructor;
 
