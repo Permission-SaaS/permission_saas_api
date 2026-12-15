@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.saas.permissions.shared.api.dto.ErrorResponse;
+import com.saas.permissions.shared.domain.exception.AuthenticationFailedException;
 import com.saas.permissions.shared.domain.exception.BusinessRuleException;
 import com.saas.permissions.shared.domain.exception.InvalidDataException;
 import com.saas.permissions.shared.domain.exception.ResourceNotFoundException;
@@ -48,6 +49,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidDataException.class)
     public ResponseEntity<ErrorResponse> handleInvalidData(InvalidDataException ex) {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    @ExceptionHandler(AuthenticationFailedException.class)
+    public ResponseEntity<ErrorResponse> handleAuthenticationFailed(AuthenticationFailedException ex) {
+        return build(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
 
     @ExceptionHandler(ServiceUnavailableException.class)

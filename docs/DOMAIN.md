@@ -23,6 +23,32 @@ Cliente da plataforma — dono de projetos e assinante de um plano.
 | `blockExpiresAt`, `emailVerifiedAt`, `lastLoginAt` | timestamp | — |
 | `createdAt`, `updatedAt`, `deletedAt` | timestamp | soft delete via `deletedAt` |
 
+### RefreshToken
+
+Um refresh token da sessão de um cliente (`identity/domain/auth/`, tabela `refresh_tokens`, migration V12). O access token é um JWT e não fica no banco; o refresh fica, para poder ser girado e revogado.
+
+| Campo | Tipo | Observação |
+|---|---|---|
+| `id` | UUID | PK, gerado pelo banco |
+| `clientId` | UUID | FK → `Client` (`ON DELETE CASCADE`) |
+| `familyId` | UUID | igual em todos os tokens que nasceram do mesmo login |
+| `tokenHash` | String | SHA-256 do token em hexadecimal (64 caracteres), único; nunca o token em si |
+| `createdAt`, `expiresAt` | timestamp | `expiresAt` = criação + `app.jwt.refresh-token-ttl` (7 dias) |
+| `usedAt` | timestamp | preenchido quando o token é girado; nulo enquanto não foi usado |
+| `revokedAt` | timestamp | preenchido no logout ou quando o reuso revoga a família |
+
+O token que o cliente guarda é o `RefreshTokenSecret`: 32 bytes aleatórios em Base64URL, sem significado. Ele só existe em texto puro no instante em que nasce (`IssuedRefreshToken`, que vai para o cookie); depois, só o hash.
+
+**Por que SHA-256, e não BCrypt como na senha e na `ApiKey`:** uma senha é curta e adivinhável, então o hash dela precisa ser lento para resistir à força bruta. O refresh é aleatório e longo demais para ser adivinhado, então um hash rápido basta; e, por ser determinístico, deixa achar o token pelo hash com uma consulta no índice, sem o problema da `ApiKey` descrito em [Limitações conhecidas](#a-validação-da-apikey-fica-mais-lenta-a-cada-cliente).
+
+**Invariantes:**
+- **Rotação:** um refresh serve para um refresh só. O `RotateRefreshTokenUseCase` marca o atual como usado e emite outro da mesma família. A marcação é um `UPDATE ... WHERE used_at IS NULL AND revoked_at IS NULL`, atômico: de duas requisições com o mesmo token ao mesmo tempo, só uma ganha.
+- **Detecção de reuso:** um token que chega já usado foi copiado ou é uma cópia velha do dono. A API não sabe qual dos dois, então revoga a família inteira, registra um aviso no log e responde 401; os dois precisam fazer login de novo. Perder a corrida acima conta como reuso.
+- **Recusa:** token ausente, desconhecido, vencido, revogado ou reusado respondem todos 401 com a mesma mensagem (`InvalidRefreshTokenException`), para a resposta não revelar quais tokens existem.
+- **Logout:** o `RevokeRefreshTokenUseCase` revoga a família do token. Um token ausente ou desconhecido não é erro: a sessão já não existe.
+
+**Limitações:** os tokens vencidos ou revogados não são apagados (uma limpeza periódica é trabalho futuro). Duas abas que façam o refresh exatamente ao mesmo tempo com o mesmo cookie disparam a detecção de reuso e perdem a sessão; o front do bloco 4 evita isso fazendo um refresh por vez.
+
 ---
 
 ## `billing`

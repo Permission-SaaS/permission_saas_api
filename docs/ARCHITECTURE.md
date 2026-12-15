@@ -241,12 +241,14 @@ Duas camadas de tipos, para conciliar "handler genérico por categoria HTTP" com
    - `ResourceNotFoundException extends DomainException` → `404`.
    - `BusinessRuleException extends DomainException` → `409`.
    - `InvalidDataException extends DomainException` → `400` (acrescentada na disciplina de microsserviços).
+   - `AuthenticationFailedException extends DomainException` → `401` (bloco 3 da disciplina Full Stack): quem chama não pôde ser autenticado por um caso de uso, como um refresh token recusado. O 401 de um access token ausente ou inválido não passa por aqui: quem responde é o `SecurityErrorHandler` (ver abaixo).
 2. **Exceções concretas por módulo**, uma para cada erro de negócio real do sistema, cada uma já carregando sua própria mensagem — quem lança nunca monta uma `String` na hora do `throw`:
 
    | Exceção | Módulo/pacote | Extends | Uso |
    |---|---|---|---|
    | `ClientNotFoundException` | `identity/domain/client/exception/` | `ResourceNotFoundException` | `FindClientByIdUseCase` |
    | `EmailAlreadyInUseException` | `identity/domain/client/exception/` | `BusinessRuleException` | `RegisterClientUseCase` — recebe o email no construtor e monta a mensagem internamente |
+   | `InvalidRefreshTokenException` | `identity/domain/auth/exception/` | `AuthenticationFailedException` | `RotateRefreshTokenUseCase` — uma mensagem só para todo refresh recusado (ausente, desconhecido, vencido, revogado ou reusado) |
    | `PlanNotFoundException` | `billing/domain/plan/exception/` | `ResourceNotFoundException` | `FindPlanByIdUseCase` |
    | `PaymentDeclinedException` | `billing/domain/subscription/exception/` | `BusinessRuleException` | `SubscribeToPlanUseCase` — recebe o `subscriptionId` |
    | `ActiveSubscriptionExistsException` | `billing/domain/subscription/exception/` | `BusinessRuleException` | `SubscribeToPlanUseCase.handleExistingSubscription` — recebe o `expiresAt` |
@@ -273,6 +275,7 @@ Duas camadas de tipos, para conciliar "handler genérico por categoria HTTP" com
 - `ResourceNotFoundException` (e qualquer subclasse) → `404 Not Found`
 - `BusinessRuleException` (e qualquer subclasse) → `409 Conflict`
 - `InvalidDataException` (e qualquer subclasse) → `400 Bad Request`
+- `AuthenticationFailedException` (e qualquer subclasse) → `401 Unauthorized`
 - `MethodArgumentNotValidException` (falha de `@Valid` nos DTOs de request) → `400 Bad Request`, mensagem concatena `campo: motivo` de cada erro de validação
 - `HttpMessageNotReadableException` (corpo ilegível: JSON malformado, UUID que não converte) → `400 Bad Request` com mensagem fixa `"Malformed request body"`. **Não** devolve `ex.getMessage()`: o Jackson expõe nome de classe, campo e posição no JSON, que é exatamente o detalhe interno que a Etapa 1 manda não vazar
 - `MethodArgumentTypeMismatchException` (um valor no caminho ou na query que não converte, como um id que não é UUID) → `400 Bad Request`, com a mensagem `Invalid value for '<parâmetro>'`
@@ -348,22 +351,28 @@ src/main/java/com/saas/permissions/
 │   │   └── exception/          # DomainException (abstrata), ResourceNotFoundException (abstrata, 404),
 │   │                          # BusinessRuleException (abstrata, 409) — só categorias, nunca lançadas direto
 │   ├── infrastructure/        # SecurityConfig, JwtConfig + JwtProperties, CorsConfig + CorsProperties,
-│   │                          # SwaggerConfig, AsyncConfig
+│   │                          # ClockConfig (o "agora" que os testes controlam), SwaggerConfig, AsyncConfig
 │   └── api/                   # PingController, GlobalExceptionHandler (@RestControllerAdvice),
 │                              # SecurityErrorHandler (401 e 403 dos filtros)
 │       └── dto/                # ErrorResponse.java
 │
-├── identity/              # dividido em submódulos por agregado dentro de cada camada (client/)
+├── identity/              # dividido em submódulos por agregado dentro de cada camada (client/, auth/)
 │   ├── domain/
-│   │   └── client/        # Client.java, ClientStatus.java, AuthProvider.java,
-│   │       │              # ClientRepository.java (porta)
-│   │       └── exception/ # ClientNotFoundException, EmailAlreadyInUseException
+│   │   ├── client/        # Client.java, ClientStatus.java, AuthProvider.java,
+│   │   │   │              # ClientRepository.java (porta)
+│   │   │   └── exception/ # ClientNotFoundException, EmailAlreadyInUseException
+│   │   └── auth/          # RefreshToken.java, RefreshTokenSecret.java, RefreshTokenRepository.java (porta)
+│   │       └── exception/ # InvalidRefreshTokenException
 │   ├── application/
-│   │   └── client/        # RegisterClientUseCase.java, FindClientByIdUseCase.java (@NamedInterface
-│   │       │              # "application.client", usada pelo billing), FindAllClientsUseCase.java
-│   │       └── command/   # RegisterClientCommand.java
+│   │   ├── client/        # RegisterClientUseCase.java, FindClientByIdUseCase.java (@NamedInterface
+│   │   │   │              # "application.client", usada pelo billing), FindAllClientsUseCase.java
+│   │   │   └── command/   # RegisterClientCommand.java
+│   │   └── auth/          # IssueRefreshTokenUseCase, RotateRefreshTokenUseCase, RevokeRefreshTokenUseCase,
+│   │                      # IssuedRefreshToken (o resultado)
 │   ├── infrastructure/
-│   │   └── client/        # ClientRepositoryAdapter.java, JpaClientRepository.java, ClientJpaEntity.java
+│   │   ├── client/        # ClientRepositoryAdapter.java, JpaClientRepository.java, ClientJpaEntity.java
+│   │   └── auth/          # RefreshTokenRepositoryAdapter.java, JpaRefreshTokenRepository.java,
+│   │                      # RefreshTokenJpaEntity.java
 │   └── api/
 │       └── client/        # ClientController.java
 │           ├── dto/       # RegisterClientRequest.java, ClientResponse.java
