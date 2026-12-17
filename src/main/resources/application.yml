@@ -51,6 +51,11 @@ app:
   jwt:
     access-token-ttl: 15m
     refresh-token-ttl: 7d
+  auth:
+    # The path the browser sees. It calls /api/auth/... and the proxy (Vite in dev,
+    # nginx in Docker) strips /api, so the API answers /auth/... but the refresh
+    # cookie needs /api/auth to be sent back.
+    refresh-cookie-path: /api/auth
 
 # Fila em que a aplicação publica cada validação de permissão para o audit-service.
 audit:

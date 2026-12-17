@@ -14,6 +14,7 @@ import com.saas.permissions.shared.api.dto.ErrorResponse;
 import com.saas.permissions.shared.domain.exception.AuthenticationFailedException;
 import com.saas.permissions.shared.domain.exception.BusinessRuleException;
 import com.saas.permissions.shared.domain.exception.InvalidDataException;
+import com.saas.permissions.shared.domain.exception.ResourceLockedException;
 import com.saas.permissions.shared.domain.exception.ResourceNotFoundException;
 import com.saas.permissions.shared.domain.exception.ServiceUnavailableException;
 
@@ -54,6 +55,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AuthenticationFailedException.class)
     public ResponseEntity<ErrorResponse> handleAuthenticationFailed(AuthenticationFailedException ex) {
         return build(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
+
+    @ExceptionHandler(ResourceLockedException.class)
+    public ResponseEntity<ErrorResponse> handleLocked(ResourceLockedException ex) {
+        return build(HttpStatus.LOCKED, ex.getMessage());
     }
 
     @ExceptionHandler(ServiceUnavailableException.class)

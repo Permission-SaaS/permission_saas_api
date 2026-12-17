@@ -22,6 +22,9 @@ Todo erro (em qualquer endpoint) é tratado por `shared/api/GlobalExceptionHandl
 | Recurso não encontrado por id — categoria `ResourceNotFoundException`, lançada como `ClientNotFoundException`/`PlanNotFoundException` | `404 Not Found` |
 | Regra de negócio violada — categoria `BusinessRuleException`, lançada como `EmailAlreadyInUseException`/`PaymentDeclinedException`/`ActiveSubscriptionExistsException` | `409 Conflict` |
 | Falha de validação `@Valid` no request DTO, corpo malformado ou valor que não converte (um id que não é UUID) | `400 Bad Request` |
+| Access token ausente, adulterado ou vencido — escrito pelo `SecurityErrorHandler`, antes de chegar a um controller | `401 Unauthorized` |
+| Refresh token recusado, ou e-mail ou senha errados no login — categoria `AuthenticationFailedException` | `401 Unauthorized` |
+| Conta bloqueada por tentativas erradas de login — categoria `ResourceLockedException` | `423 Locked` |
 | URL inexistente | `404 Not Found` |
 | Método HTTP não suportado no endpoint | `405 Method Not Allowed` |
 | `Content-Type` não aceito (ex.: `text/plain` onde se espera JSON) | `415 Unsupported Media Type` |
@@ -103,6 +106,102 @@ Busca um `Client` pelo id.
 
 ```bash
 curl http://localhost:8080/clients/8f14e45f-ceea-4c72-8a13-000000000000
+```
+
+---
+
+### Sessão: `/auth`
+
+O login e o refresh devolvem o **access token** no corpo e gravam o **refresh token** num cookie; o logout revoga o refresh e apaga o cookie. Os três são públicos: entram pela senha ou pelo cookie, e um `Authorization: Bearer` mandado junto é ignorado. Só o `GET /auth/me` exige o access token. O fluxo, a rotação e a detecção de reuso estão em `docs/DOMAIN.md` → `RefreshToken`.
+
+**Corpo da resposta do login e do refresh** (`TokenResponse`):
+```json
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "tokenType": "Bearer",
+  "expiresIn": 900
+}
+```
+
+`expiresIn` é a duração do access token em segundos (`app.jwt.access-token-ttl`, 15 minutos). O token vai em toda requisição protegida, no cabeçalho `Authorization: Bearer <accessToken>`.
+
+**O cookie** (cabeçalho `Set-Cookie`):
+```
+refresh_token=<valor>; Path=/api/auth; Max-Age=604800; Expires=...; Secure; HttpOnly; SameSite=Strict
+```
+
+| Atributo | Por quê |
+|---|---|
+| `HttpOnly` | o JavaScript da página não lê o cookie, então um script injetado (XSS) não o rouba |
+| `Secure` | só viaja em HTTPS; o navegador trata `localhost` como seguro |
+| `SameSite=Strict` | fica fora de qualquer requisição que outro site dispare (CSRF) |
+| `Path=/api/auth` | só vai para os endpoints de sessão. É o caminho que o **navegador** vê: o front chama `/api/auth/...`, e o proxy (o Vite em dev, o nginx no Docker) tira o `/api`. Configurável em `app.auth.refresh-cookie-path` |
+| `Max-Age` | o tempo até o refresh vencer (7 dias, `app.jwt.refresh-token-ttl`) |
+
+**Chamando direto na porta 8080** (curl, Postman), o caminho é `/auth/...`, e um *cookie jar* não devolve um cookie de `Path=/api/auth`. Nesses clientes, o cookie vai à mão: `-b 'refresh_token=<valor>'` no curl, ou o cabeçalho `Cookie` no Postman. Pelo front (`http://localhost:3000/api/auth/...`), o cookie volta sozinho.
+
+---
+
+### `POST /auth/login`
+
+Confere o e-mail e a senha e inicia uma sessão (uma família nova de refresh tokens). **Em construção:** o caso de uso é a parte B1 do bloco 3 da disciplina Full Stack; até ele chegar, um corpo válido responde `500`.
+
+**Request** (`LoginRequest`):
+```json
+{
+  "email": "jairo@example.com",
+  "password": "senha123"
+}
+```
+
+**Response** `200 OK` (`TokenResponse`, acima) e o cookie `refresh_token`.
+
+**Erros:** `400 Bad Request` para e-mail inválido ou campo vazio; `401 Unauthorized` para e-mail inexistente ou senha errada, com a **mesma** mensagem nos dois casos, para a resposta não revelar quais e-mails têm conta; `423 Locked` para uma conta bloqueada por tentativas erradas.
+
+```bash
+curl -i -X POST http://localhost:8080/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"jairo@example.com","password":"senha123"}'
+```
+
+---
+
+### `POST /auth/refresh`
+
+Troca o refresh token do cookie por um novo (o antigo nunca mais serve) e devolve um access token novo. Sem corpo.
+
+**Response** `200 OK` (`TokenResponse`) e um cookie `refresh_token` novo.
+
+**Erros:** `401 Unauthorized` (`"Invalid or expired refresh token"`) para cookie ausente, token desconhecido, vencido, revogado ou reusado, e para um cliente desativado ou excluído depois do login. Um token reusado também revoga a sessão inteira (a família).
+
+```bash
+curl -i -X POST http://localhost:8080/auth/refresh -b 'refresh_token=<valor do Set-Cookie>'
+```
+
+---
+
+### `POST /auth/logout`
+
+Revoga a sessão do refresh token (a família inteira) e apaga o cookie. Sem corpo.
+
+**Response** `204 No Content` e um `Set-Cookie` com `refresh_token=` vazio e `Max-Age=0`, que faz o navegador apagar o cookie. Responde `204` também sem cookie ou com um token desconhecido: a sessão já não existe.
+
+```bash
+curl -i -X POST http://localhost:8080/auth/logout -b 'refresh_token=<valor>'
+```
+
+---
+
+### `GET /auth/me`
+
+Devolve o cliente dono do access token (o `sub` do JWT).
+
+**Response** `200 OK` (`ClientResponse`, mesmo formato do `POST /clients/register`).
+
+**Erros:** `401 Unauthorized` sem access token ou com um adulterado ou vencido; `404 Not Found` se o cliente não existir mais.
+
+```bash
+curl http://localhost:8080/auth/me -H "Authorization: Bearer <accessToken>"
 ```
 
 ---

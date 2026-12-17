@@ -242,13 +242,14 @@ Duas camadas de tipos, para conciliar "handler genérico por categoria HTTP" com
    - `BusinessRuleException extends DomainException` → `409`.
    - `InvalidDataException extends DomainException` → `400` (acrescentada na disciplina de microsserviços).
    - `AuthenticationFailedException extends DomainException` → `401` (bloco 3 da disciplina Full Stack): quem chama não pôde ser autenticado por um caso de uso, como um refresh token recusado. O 401 de um access token ausente ou inválido não passa por aqui: quem responde é o `SecurityErrorHandler` (ver abaixo).
+   - `ResourceLockedException extends DomainException` → `423` (bloco 3 da disciplina Full Stack): o recurso existe, mas está travado por um tempo, como a conta bloqueada depois de cinco senhas erradas no login.
 2. **Exceções concretas por módulo**, uma para cada erro de negócio real do sistema, cada uma já carregando sua própria mensagem — quem lança nunca monta uma `String` na hora do `throw`:
 
    | Exceção | Módulo/pacote | Extends | Uso |
    |---|---|---|---|
    | `ClientNotFoundException` | `identity/domain/client/exception/` | `ResourceNotFoundException` | `FindClientByIdUseCase` |
    | `EmailAlreadyInUseException` | `identity/domain/client/exception/` | `BusinessRuleException` | `RegisterClientUseCase` — recebe o email no construtor e monta a mensagem internamente |
-   | `InvalidRefreshTokenException` | `identity/domain/auth/exception/` | `AuthenticationFailedException` | `RotateRefreshTokenUseCase` — uma mensagem só para todo refresh recusado (ausente, desconhecido, vencido, revogado ou reusado) |
+   | `InvalidRefreshTokenException` | `identity/domain/auth/exception/` | `AuthenticationFailedException` | `RotateRefreshTokenUseCase` e `RefreshSessionUseCase` — uma mensagem só para todo refresh recusado (ausente, desconhecido, vencido, revogado, reusado, ou de um cliente desativado ou excluído) |
    | `PlanNotFoundException` | `billing/domain/plan/exception/` | `ResourceNotFoundException` | `FindPlanByIdUseCase` |
    | `PaymentDeclinedException` | `billing/domain/subscription/exception/` | `BusinessRuleException` | `SubscribeToPlanUseCase` — recebe o `subscriptionId` |
    | `ActiveSubscriptionExistsException` | `billing/domain/subscription/exception/` | `BusinessRuleException` | `SubscribeToPlanUseCase.handleExistingSubscription` — recebe o `expiresAt` |
@@ -276,6 +277,7 @@ Duas camadas de tipos, para conciliar "handler genérico por categoria HTTP" com
 - `BusinessRuleException` (e qualquer subclasse) → `409 Conflict`
 - `InvalidDataException` (e qualquer subclasse) → `400 Bad Request`
 - `AuthenticationFailedException` (e qualquer subclasse) → `401 Unauthorized`
+- `ResourceLockedException` (e qualquer subclasse) → `423 Locked`
 - `MethodArgumentNotValidException` (falha de `@Valid` nos DTOs de request) → `400 Bad Request`, mensagem concatena `campo: motivo` de cada erro de validação
 - `HttpMessageNotReadableException` (corpo ilegível: JSON malformado, UUID que não converte) → `400 Bad Request` com mensagem fixa `"Malformed request body"`. **Não** devolve `ex.getMessage()`: o Jackson expõe nome de classe, campo e posição no JSON, que é exatamente o detalhe interno que a Etapa 1 manda não vazar
 - `MethodArgumentTypeMismatchException` (um valor no caminho ou na query que não converte, como um id que não é UUID) → `400 Bad Request`, com a mensagem `Invalid value for '<parâmetro>'`
@@ -332,6 +334,7 @@ Desde o bloco 3 da disciplina Full Stack (dezembro de 2026), a API exige um JWT.
 - **O token:** o `JwtConfig` monta o `JwtEncoder` e o `JwtDecoder` com HS256 e o segredo `app.jwt.secret`, e o `JwtProperties` recusa a subida com um segredo de menos de 32 bytes. O decoder fixa o algoritmo, e um token assinado com outro é recusado.
 - **O Bearer ignorado nas rotas de credencial:** o filtro do resource server confere qualquer token que encontre **antes** de as regras de `permitAll()` serem lidas. Um access vencido mandado junto com o refresh levaria 401, e o refresh nunca rodaria. Por isso, o `BearerTokenResolver` da cadeia ignora o cabeçalho em `/auth/login`, `/auth/refresh` e `/auth/logout`, que se autenticam pela senha ou pelo cookie.
 - **CORS:** o `CorsConfig` libera só as origens de `app.cors.allowed-origins` (o `CorsProperties` recusa uma lista vazia ou com `*`), com credenciais, para o cookie do refresh. A lista é exigida mesmo com o front atrás de um proxy (o do Vite ou o nginx): o proxy repassa o cabeçalho `Origin` do navegador e troca o `Host`, então o Spring vê uma requisição entre origens e recusa um `POST` de uma origem fora da lista com `403 Invalid CORS request`. O dev lista o Vite (`application-dev.yml`); o Compose, o nginx (`config-repo/permission-service-prod.yml`).
+- **A sessão (`identity/api/auth/AuthController`):** o login e o refresh devolvem o access token no corpo e o refresh token num cookie `HttpOnly; Secure; SameSite=Strict`, montado pelo `RefreshTokenCookies`; o logout o apaga com `Max-Age=0`. O `Path` do cookie é o que o navegador vê (`/api/auth`, em `app.auth.refresh-cookie-path`), porque o proxy tira o `/api` antes de repassar. O access token é assinado pelo `JwtAccessTokenIssuer` (`identity/infrastructure/auth`), a implementação da porta `AccessTokenIssuer`, com o `sub` = id do cliente; o `GET /auth/me` lê esse `sub` com `@AuthenticationPrincipal Jwt`. Os endpoints e os atributos do cookie estão em `docs/API.md` → "Sessão".
 - **Sem sessão e sem CSRF:** a cadeia é `STATELESS`, e o token vem num cabeçalho, que uma requisição forjada por outro site não consegue acrescentar. O logout padrão do Spring (`POST /logout`) fica desligado.
 - **Metadados do resource server:** o Spring Security 7 publica o `/.well-known/oauth-protected-resource` (RFC 9728), citado no `WWW-Authenticate` do 401. O `SecurityConfig` corrige o campo que, por padrão, diz que os tokens são presos a um certificado TLS de cliente.
 
@@ -348,8 +351,8 @@ src/main/java/com/saas/permissions/
 ├── shared/
 │   ├── domain/
 │   │   ├── Mapper.java         # interface genérica Strategy
-│   │   └── exception/          # DomainException (abstrata), ResourceNotFoundException (abstrata, 404),
-│   │                          # BusinessRuleException (abstrata, 409) — só categorias, nunca lançadas direto
+│   │   └── exception/          # DomainException (abstrata) e as categorias, uma por status: 400, 401, 404,
+│   │                          # 409, 423 e 503 — só categorias, nunca lançadas direto
 │   ├── infrastructure/        # SecurityConfig, JwtConfig + JwtProperties, CorsConfig + CorsProperties,
 │   │                          # ClockConfig (o "agora" que os testes controlam), SwaggerConfig, AsyncConfig
 │   └── api/                   # PingController, GlobalExceptionHandler (@RestControllerAdvice),
@@ -361,22 +364,28 @@ src/main/java/com/saas/permissions/
 │   │   ├── client/        # Client.java, ClientStatus.java, AuthProvider.java,
 │   │   │   │              # ClientRepository.java (porta)
 │   │   │   └── exception/ # ClientNotFoundException, EmailAlreadyInUseException
-│   │   └── auth/          # RefreshToken.java, RefreshTokenSecret.java, RefreshTokenRepository.java (porta)
+│   │   └── auth/          # RefreshToken.java, RefreshTokenSecret.java, RefreshTokenRepository.java (porta),
+│   │       │              # AccessToken.java, AccessTokenIssuer.java (porta)
 │   │       └── exception/ # InvalidRefreshTokenException
 │   ├── application/
 │   │   ├── client/        # RegisterClientUseCase.java, FindClientByIdUseCase.java (@NamedInterface
 │   │   │   │              # "application.client", usada pelo billing), FindAllClientsUseCase.java
 │   │   │   └── command/   # RegisterClientCommand.java
 │   │   └── auth/          # IssueRefreshTokenUseCase, RotateRefreshTokenUseCase, RevokeRefreshTokenUseCase,
-│   │                      # IssuedRefreshToken (o resultado)
+│   │       │              # RefreshSessionUseCase (rotação + access novo), LoginUseCase (o corpo é a parte B1
+│   │       │              # do bloco 3), IssuedRefreshToken e AuthTokens (os resultados)
+│   │       └── command/   # LoginCommand.java
 │   ├── infrastructure/
 │   │   ├── client/        # ClientRepositoryAdapter.java, JpaClientRepository.java, ClientJpaEntity.java
 │   │   └── auth/          # RefreshTokenRepositoryAdapter.java, JpaRefreshTokenRepository.java,
-│   │                      # RefreshTokenJpaEntity.java
+│   │                      # RefreshTokenJpaEntity.java, JwtAccessTokenIssuer.java (assina o access token)
 │   └── api/
-│       └── client/        # ClientController.java
-│           ├── dto/       # RegisterClientRequest.java, ClientResponse.java
-│           └── mapper/    # RegisterClientMapper.java, ClientResponseMapper.java
+│       ├── client/        # ClientController.java
+│       │   ├── dto/       # RegisterClientRequest.java, ClientResponse.java
+│       │   └── mapper/    # RegisterClientMapper.java, ClientResponseMapper.java
+│       └── auth/          # AuthController.java, RefreshTokenCookies.java (o cookie do refresh)
+│           ├── dto/       # LoginRequest.java, TokenResponse.java
+│           └── mapper/    # TokenResponseMapper.java
 │
 ├── billing/               # dividido em submódulos plan/ e subscription/ dentro de cada camada
 │   ├── domain/

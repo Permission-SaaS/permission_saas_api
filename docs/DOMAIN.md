@@ -46,8 +46,20 @@ O token que o cliente guarda é o `RefreshTokenSecret`: 32 bytes aleatórios em 
 - **Detecção de reuso:** um token que chega já usado foi copiado ou é uma cópia velha do dono. A API não sabe qual dos dois, então revoga a família inteira, registra um aviso no log e responde 401; os dois precisam fazer login de novo. Perder a corrida acima conta como reuso.
 - **Recusa:** token ausente, desconhecido, vencido, revogado ou reusado respondem todos 401 com a mesma mensagem (`InvalidRefreshTokenException`), para a resposta não revelar quais tokens existem.
 - **Logout:** o `RevokeRefreshTokenUseCase` revoga a família do token. Um token ausente ou desconhecido não é erro: a sessão já não existe.
+- **Cliente desativado:** o `RefreshSessionUseCase` (o `POST /auth/refresh`) confere o cliente depois da rotação. Se ele não está mais `active`, ou foi excluído, a família é revogada e o refresh responde 401. O bloqueio por tentativas de login fica de fora de propósito: ele protege a senha, e, se também encerrasse sessões, qualquer um derrubaria um cliente digitando senhas erradas com o e-mail dele.
 
 **Limitações:** os tokens vencidos ou revogados não são apagados (uma limpeza periódica é trabalho futuro). Duas abas que façam o refresh exatamente ao mesmo tempo com o mesmo cookie disparam a detecção de reuso e perdem a sessão; o front do bloco 4 evita isso fazendo um refresh por vez.
+
+### AccessToken
+
+O JWT que o cliente manda em toda requisição protegida (`identity/domain/auth/`). É um valor, não uma entidade: **não fica no banco** e não pode ser revogado; só vence. Por isso dura pouco (`app.jwt.access-token-ttl`, 15 minutos), e é o refresh que mantém a sessão.
+
+| Campo | Tipo | Observação |
+|---|---|---|
+| `value` | String | o JWT assinado com HS256 (cabeçalho `alg` e `typ`, claims `sub`, `iat` e `exp`) |
+| `issuedAt`, `expiresAt` | timestamp | os claims `iat` e `exp`, em segundos inteiros, como no token |
+
+O `sub` é o id do `Client`: é dele que os controllers tiram o cliente logado. Quem emite é a porta `AccessTokenIssuer`, implementada pelo `JwtAccessTokenIssuer` na infrastructure, para o domínio e os casos de uso não dependerem do Spring Security.
 
 ---
 
