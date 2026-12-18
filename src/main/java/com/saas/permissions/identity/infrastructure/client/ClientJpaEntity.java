@@ -14,7 +14,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
-import jakarta.persistence.PreRemove;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -39,7 +38,8 @@ class ClientJpaEntity {
     @Column(nullable = false)
     private String name;
 
-    @Column(nullable = false, unique = true)
+    // Unique without case: an index on lower(email), migration V13.
+    @Column(nullable = false)
     private String email;
 
     private String phone;
@@ -89,10 +89,5 @@ class ClientJpaEntity {
     @PreUpdate
     private void onUpdate() {
         this.updatedAt = OffsetDateTime.now();
-    }
-
-    @PreRemove
-    private void onDelete() {
-        this.deletedAt = OffsetDateTime.now();
     }
 }

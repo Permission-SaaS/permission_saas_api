@@ -64,6 +64,10 @@ public class ClientRepositoryAdapter implements ClientRepository {
                 .blockExpiresAt(client.getBlockExpiresAt())
                 .emailVerifiedAt(client.getEmailVerifiedAt())
                 .lastLoginAt(client.getLastLoginAt())
+                // Without these, updating a client would null createdAt and deletedAt (finding A22).
+                .createdAt(client.getCreatedAt())
+                .updatedAt(client.getUpdatedAt())
+                .deletedAt(client.getDeletedAt())
                 .build();
     }
 

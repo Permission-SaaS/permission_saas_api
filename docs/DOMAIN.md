@@ -14,7 +14,7 @@ Cliente da plataforma — dono de projetos e assinante de um plano.
 |---|---|---|
 | `id` | UUID | PK |
 | `name` | String | — |
-| `email` | String | único |
+| `email` | String | único sem diferenciar maiúsculas de minúsculas (índice único em `lower(email)`, migration V13); guardado sem espaços nas pontas e em minúsculas (`Client.normalizeEmail`) |
 | `phone` | String | opcional |
 | `passwordHash` | String | nulo quando o login é via `provider` OAuth |
 | `provider` / `providerId` | `AuthProvider` enum / String | `local`, `google`, `facebook`, `github` |

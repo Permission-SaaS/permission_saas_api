@@ -74,7 +74,9 @@ Cadastra um novo `Client`.
 }
 ```
 
-**Erros:** `409 Conflict` se `email` já estiver em uso (`existsByEmail` → `EmailAlreadyInUseException`).
+O `email` é guardado sem espaços nas pontas e em minúsculas: `Jairo@Example.com` e `jairo@example.com` são a mesma conta. A `rawPassword` é obrigatória, com 8 a 72 caracteres (72 bytes é o máximo que o BCrypt lê).
+
+**Erros:** `400 Bad Request` para `name` ou `rawPassword` vazios, senha fora do tamanho ou e-mail inválido; `409 Conflict` se o `email` já estiver em uso, em qualquer combinação de maiúsculas (`existsByEmail` → `EmailAlreadyInUseException`).
 
 ```bash
 curl -X POST http://localhost:8080/clients/register \

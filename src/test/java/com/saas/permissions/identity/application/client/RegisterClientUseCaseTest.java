@@ -1,7 +1,11 @@
 package com.saas.permissions.identity.application.client;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.DisplayName;
@@ -16,6 +20,7 @@ import com.saas.permissions.identity.application.client.command.RegisterClientCo
 import com.saas.permissions.identity.domain.client.AuthProvider;
 import com.saas.permissions.identity.domain.client.Client;
 import com.saas.permissions.identity.domain.client.ClientRepository;
+import com.saas.permissions.identity.domain.client.exception.EmailAlreadyInUseException;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("RegisterClientUseCase")
@@ -51,6 +56,29 @@ public class RegisterClientUseCaseTest {
         assertTrue(registeredClient.getPasswordHash().equals("hashedPassword"));
         assertTrue(registeredClient.getProvider() == AuthProvider.local);
         assertTrue(registeredClient.getProviderId() == null);
+    }
+
+    @Test
+    @DisplayName("should store the e-mail trimmed and in lower case")
+    public void shouldNormalizeTheEmail() {
+        when(clientRepository.existsByEmail("ana@email.com")).thenReturn(false);
+        when(clientRepository.save(any(Client.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Client registeredClient = useCase.execute(new RegisterClientCommand(
+                "Ana Silva", "  Ana@Email.COM ", null, "password123", null, null));
+
+        assertThat(registeredClient.getEmail()).isEqualTo("ana@email.com");
+    }
+
+    @Test
+    @DisplayName("should refuse an e-mail already in use, whatever its case")
+    public void shouldRefuseADuplicateEmail() {
+        when(clientRepository.existsByEmail("ana@email.com")).thenReturn(true);
+
+        assertThatThrownBy(() -> useCase.execute(new RegisterClientCommand(
+                "Ana Silva", "ANA@email.com", null, "password123", null, null)))
+                .isInstanceOf(EmailAlreadyInUseException.class);
+        verify(clientRepository, never()).save(any(Client.class));
     }
 
 }

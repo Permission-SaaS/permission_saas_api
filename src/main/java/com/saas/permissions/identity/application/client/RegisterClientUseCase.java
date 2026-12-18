@@ -19,8 +19,10 @@ public class RegisterClientUseCase {
 
     public Client execute(RegisterClientCommand command) {
 
-        if (clientRepository.existsByEmail(command.email())) {
-            throw new EmailAlreadyInUseException(command.email());
+        String email = Client.normalizeEmail(command.email());
+
+        if (clientRepository.existsByEmail(email)) {
+            throw new EmailAlreadyInUseException(email);
         }
 
         String passwordHash = (command.rawPassword() != null)
@@ -29,7 +31,7 @@ public class RegisterClientUseCase {
 
         Client client = Client.builder()
                 .name(command.name())
-                .email(command.email())
+                .email(email)
                 .phone(command.phone())
                 .passwordHash(passwordHash)
                 .provider(command.provider() != null ? command.provider() : AuthProvider.local)
