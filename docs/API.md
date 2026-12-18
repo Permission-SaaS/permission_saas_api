@@ -398,11 +398,13 @@ curl -X POST http://localhost:8080/validate-permission \
 
 Servidos por quatro controllers, um por sub-recurso: `ProjectController` (`/projects`), `RoleController` (`/projects/{projectId}/roles`), `RouteController` (`/projects/{projectId}/routes`) e `RoleRouteController` (`/projects/{projectId}/roles/{roleId}/routes`). Todos operam sobre PostgreSQL via `ProjectRepositoryAdapter` (Spring Data JPA) — nas etapas 2-3 o mesmo contrato era servido por um `Map` em memória, sem que a API mudasse.
 
+**Regra de dono.** Desde o bloco 3 da disciplina Full Stack, todo `/projects` exige o access token e só enxerga os projetos do cliente logado, que é o `sub` do token. O projeto de outro cliente responde `404`, com o mesmo corpo de um id que não existe: quem pergunta não descobre nem que o id existe. Os sub-recursos (cargos, rotas, concessões e o import) ainda não conferem o dono; passam a conferir na parte C do mesmo bloco.
+
 **Exclusão é lógica.** `DELETE` marca `deletedAt`; a partir daí o projeto responde `404` em qualquer leitura, como se não existisse. Não há endpoint para restaurar. Para apagar de vez existe `DELETE /projects/{projectId}/purge`, que remove a linha e, em cascata, seus cargos e rotas.
 
 ### `GET /projects`
 
-Lista os projetos não excluídos, em ordem alfabética.
+Lista os projetos não excluídos do cliente logado, em ordem alfabética.
 
 **Query params** (todos opcionais, `SearchProjectsRequest`): `name` (trecho do nome, ignora maiúsculas, máx. 120 caracteres) e `onlyActive` (`true`/`false`).
 
@@ -449,43 +451,45 @@ Lista os projetos não excluídos, em ordem alfabética.
 **Serialização do 1-N:** o pai embute os filhos; cada filho referencia o pai por `projectId` (UUID), nunca por objeto. É o que evita referência circular sem precisar de `@JsonIgnore`.
 
 ```bash
-curl "http://localhost:8080/projects?name=portal&onlyActive=true"
+curl "http://localhost:8080/projects?name=portal&onlyActive=true" -H "Authorization: Bearer <accessToken>"
 ```
 
 ---
 
 ### `GET /projects/{projectId}`
 
-**Response** `200 OK` (`ProjectResponse`). **Erros:** `404 Not Found` se o projeto não existir ou estiver excluído (`ProjectNotFoundException`).
+**Response** `200 OK` (`ProjectResponse`). **Erros:** `404 Not Found` se o projeto não existir, estiver excluído ou for de outro cliente (`ProjectNotFoundException`).
 
 ```bash
-curl http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-000000000000
+curl http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-000000000000 -H "Authorization: Bearer <accessToken>"
 ```
 
 ---
 
 ### `POST /projects`
 
-Cria um projeto.
+Cria um projeto do cliente logado.
 
 **Request** (`CreateProjectRequest`):
 ```json
 {
-  "clientId": "8f14e45f-ceea-4c72-8a13-000000000000",
   "name": "Portal do Cliente",
   "description": "Portal de autoatendimento",
   "maxRoles": 5
 }
 ```
 
-Validações: `clientId` obrigatório; `name` obrigatório, máx. 120; `description` máx. 500; `maxRoles` obrigatório, mínimo 1.
+Validações: `name` obrigatório, máx. 120; `description` máx. 500; `maxRoles` obrigatório, mínimo 1.
+
+O dono vem do token. Até o bloco 3 da Full Stack o corpo tinha um `clientId` obrigatório, e qualquer um criava projeto em nome de qualquer cliente, até de um que não existia; hoje um `clientId` mandado no corpo é ignorado, e a resposta traz o do token.
 
 **Response** `201 Created` (`ProjectResponse`) + header `Location: /projects/{id}`. **Erros:** `400 Bad Request` em dados inválidos.
 
 ```bash
 curl -X POST http://localhost:8080/projects \
+  -H "Authorization: Bearer <accessToken>" \
   -H "Content-Type: application/json" \
-  -d '{"clientId":"8f14e45f-ceea-4c72-8a13-000000000000","name":"Portal do Cliente","description":"Portal de autoatendimento","maxRoles":5}'
+  -d '{"name":"Portal do Cliente","description":"Portal de autoatendimento","maxRoles":5}'
 ```
 
 ---
@@ -496,10 +500,11 @@ Alteração **parcial**: campo ausente ou nulo mantém o valor atual; string em 
 
 **Request** (`UpdateProjectRequest`): `name`, `description`, `maxRoles` — todos opcionais.
 
-**Response** `200 OK` (`ProjectResponse`). **Erros:** `400` em dados inválidos; `404` se o projeto não existir ou estiver excluído; `409 Conflict` se `maxRoles` for menor que a quantidade de cargos já cadastrados (`PlanLimitExceededException`).
+**Response** `200 OK` (`ProjectResponse`). **Erros:** `400` em dados inválidos; `404` se o projeto não existir, estiver excluído ou for de outro cliente; `409 Conflict` se `maxRoles` for menor que a quantidade de cargos já cadastrados (`PlanLimitExceededException`).
 
 ```bash
 curl -X PUT http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-000000000000 \
+  -H "Authorization: Bearer <accessToken>" \
   -H "Content-Type: application/json" \
   -d '{"name":"Portal do Cliente v2","maxRoles":8}'
 ```
@@ -510,10 +515,10 @@ curl -X PUT http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-000000000000 
 
 Exclusão lógica (`deletedAt`).
 
-**Response** `204 No Content`. **Erros:** `404 Not Found` se o projeto não existir **ou já tiver sido excluído** — o segundo `DELETE` devolve 404, não 409.
+**Response** `204 No Content`. **Erros:** `404 Not Found` se o projeto não existir, for de outro cliente **ou já tiver sido excluído** — o segundo `DELETE` devolve 404, não 409.
 
 ```bash
-curl -X DELETE http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-000000000000 -i
+curl -X DELETE http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-000000000000 -i -H "Authorization: Bearer <accessToken>"
 ```
 
 ---
@@ -524,10 +529,10 @@ Remoção definitiva (hard delete). Apaga a linha de `projects` e, em cascata, t
 
 Diferente do `DELETE` simples, funciona também sobre um projeto **já excluído logicamente**: é o caminho para tirar do banco o que a exclusão lógica apenas escondeu.
 
-**Response** `204 No Content`. **Erros:** `404 Not Found` se não houver linha com esse id.
+**Response** `204 No Content`. **Erros:** `404 Not Found` se não houver projeto com esse id do cliente logado. A regra de dono vale aqui também: sem ela, qualquer cliente logado apagaria de vez o projeto de outro.
 
 ```bash
-curl -X DELETE http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-000000000000/purge -i
+curl -X DELETE http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-000000000000/purge -i -H "Authorization: Bearer <accessToken>"
 ```
 
 ---

@@ -80,18 +80,18 @@ public class ProjectRepositoryAdapter implements ProjectRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Project> searchByName(String name) {
-        String term = name == null ? "" : name.strip();
-
-        return jpa.findByDeletedAtIsNullAndNameContainingIgnoreCaseOrderByNameAsc(term).stream()
-                .map(projectJpaMapper::toDomain)
-                .toList();
+    public Optional<Project> findByIdAndClientId(UUID id, UUID clientId) {
+        return jpa.findByIdAndClientId(id, clientId).map(projectJpaMapper::toDomain);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public boolean existsById(UUID id) {
-        return jpa.existsById(id);
+    public List<Project> searchByName(UUID clientId, String name) {
+        String term = name == null ? "" : name.strip();
+
+        return jpa.findByClientIdAndDeletedAtIsNullAndNameContainingIgnoreCaseOrderByNameAsc(clientId, term).stream()
+                .map(projectJpaMapper::toDomain)
+                .toList();
     }
 
     @Override

@@ -41,10 +41,16 @@ class ProjectUseCasesTest {
         }
 
         @Override
-        public List<Project> searchByName(String name) {
+        public Optional<Project> findByIdAndClientId(UUID id, UUID clientId) {
+            return findById(id).filter(project -> clientId.equals(project.getClientId()));
+        }
+
+        @Override
+        public List<Project> searchByName(UUID clientId, String name) {
             String term = name == null ? "" : name.strip().toLowerCase();
 
             return projects.values().stream()
+                    .filter(project -> clientId.equals(project.getClientId()))
                     .filter(project -> project.getDeletedAt() == null)
                     .filter(project -> project.getName().toLowerCase().contains(term))
                     .sorted(Comparator.comparing(Project::getName, String.CASE_INSENSITIVE_ORDER))
@@ -52,19 +58,23 @@ class ProjectUseCasesTest {
         }
 
         @Override
-        public boolean existsById(UUID id) {
-            return projects.containsKey(id);
-        }
-
-        @Override
         public void deleteById(UUID id) {
             projects.remove(id);
         }
+
+        boolean contains(UUID id) {
+            return projects.containsKey(id);
+        }
     }
+
+    /** The logged-in client in every test, and another one, to prove the owner rule. */
+    private static final UUID OWNER = UUID.randomUUID();
+    private static final UUID OTHER_CLIENT = UUID.randomUUID();
 
     private FakeProjectRepository repository;
     private FindProjectByIdUseCase findProjectById;
     private DeleteProjectUseCase deleteProject;
+    private PurgeProjectUseCase purgeProject;
     private SearchProjectsUseCase searchProjects;
     private FindProjectRoutesUseCase findProjectRoutes;
 
@@ -73,12 +83,18 @@ class ProjectUseCasesTest {
         repository = new FakeProjectRepository();
         findProjectById = new FindProjectByIdUseCase(repository);
         deleteProject = new DeleteProjectUseCase(findProjectById, repository);
+        purgeProject = new PurgeProjectUseCase(repository);
         searchProjects = new SearchProjectsUseCase(repository);
         findProjectRoutes = new FindProjectRoutesUseCase(findProjectById);
     }
 
     private Project persist(String name, boolean active) {
+        return persist(OWNER, name, active);
+    }
+
+    private Project persist(UUID clientId, String name, boolean active) {
         Project project = Project.builder()
+                .clientId(clientId)
                 .name(name)
                 .description("Description of " + name)
                 .maxRoles(5)
@@ -92,6 +108,43 @@ class ProjectUseCasesTest {
     }
 
     @Nested
+    @DisplayName("FindProjectByIdUseCase")
+    class FindById {
+
+        @Test
+        @DisplayName("should return a project of the logged-in client")
+        void shouldReturnOwnProject() {
+            Project project = persist("Customer Portal", true);
+
+            assertThat(findProjectById.execute(OWNER, project.getId())).isSameAs(project);
+        }
+
+        @Test
+        @DisplayName("should treat another client's project as missing")
+        void shouldHideAnotherClientsProject() {
+            // ARRANGE
+            Project project = persist(OTHER_CLIENT, "Customer Portal", true);
+
+            // ACT + ASSERT
+            assertThatThrownBy(() -> findProjectById.execute(OWNER, project.getId()))
+                    .isInstanceOf(ProjectNotFoundException.class)
+                    .hasMessage("Project not found: " + project.getId());
+        }
+
+        @Test
+        @DisplayName("should treat a deleted project as missing")
+        void shouldHideDeletedProject() {
+            // ARRANGE
+            Project project = persist("Customer Portal", true);
+            project.delete();
+
+            // ACT + ASSERT
+            assertThatThrownBy(() -> findProjectById.execute(OWNER, project.getId()))
+                    .isInstanceOf(ProjectNotFoundException.class);
+        }
+    }
+
+    @Nested
     @DisplayName("DeleteProjectUseCase")
     class Delete {
 
@@ -102,12 +155,12 @@ class ProjectUseCasesTest {
             Project project = persist("Customer Portal", true);
 
             // ACT
-            deleteProject.execute(project.getId());
+            deleteProject.execute(OWNER, project.getId());
 
             // ASSERT
             assertThat(project.getDeletedAt()).isNotNull();
             assertThat(project.isActive()).isFalse();
-            assertThat(repository.existsById(project.getId())).isTrue();
+            assertThat(repository.contains(project.getId())).isTrue();
         }
 
         @Test
@@ -115,18 +168,61 @@ class ProjectUseCasesTest {
         void shouldRejectSecondDelete() {
             // ARRANGE
             Project project = persist("Customer Portal", true);
-            deleteProject.execute(project.getId());
+            deleteProject.execute(OWNER, project.getId());
 
             // ACT + ASSERT
-            assertThatThrownBy(() -> deleteProject.execute(project.getId()))
+            assertThatThrownBy(() -> deleteProject.execute(OWNER, project.getId()))
                     .isInstanceOf(ProjectNotFoundException.class);
         }
 
         @Test
         @DisplayName("should fail for an unknown id")
         void shouldRejectUnknownId() {
-            assertThatThrownBy(() -> deleteProject.execute(UUID.randomUUID()))
+            assertThatThrownBy(() -> deleteProject.execute(OWNER, UUID.randomUUID()))
                     .isInstanceOf(ProjectNotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("should not delete another client's project")
+        void shouldNotDeleteAnotherClientsProject() {
+            // ARRANGE
+            Project project = persist(OTHER_CLIENT, "Customer Portal", true);
+
+            // ACT + ASSERT
+            assertThatThrownBy(() -> deleteProject.execute(OWNER, project.getId()))
+                    .isInstanceOf(ProjectNotFoundException.class);
+            assertThat(project.getDeletedAt()).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("PurgeProjectUseCase")
+    class Purge {
+
+        @Test
+        @DisplayName("should also remove a project that was already soft deleted")
+        void shouldPurgeSoftDeletedProject() {
+            // ARRANGE
+            Project project = persist("Customer Portal", true);
+            deleteProject.execute(OWNER, project.getId());
+
+            // ACT
+            purgeProject.execute(OWNER, project.getId());
+
+            // ASSERT
+            assertThat(repository.contains(project.getId())).isFalse();
+        }
+
+        @Test
+        @DisplayName("should not remove another client's project")
+        void shouldNotPurgeAnotherClientsProject() {
+            // ARRANGE
+            Project project = persist(OTHER_CLIENT, "Customer Portal", true);
+
+            // ACT + ASSERT
+            assertThatThrownBy(() -> purgeProject.execute(OWNER, project.getId()))
+                    .isInstanceOf(ProjectNotFoundException.class);
+            assertThat(repository.contains(project.getId())).isTrue();
         }
     }
 
@@ -142,7 +238,7 @@ class ProjectUseCasesTest {
             persist("Analytics App", true);
 
             // ACT
-            List<Project> found = searchProjects.execute(new SearchProjectsQuery("PORTAL", null));
+            List<Project> found = searchProjects.execute(new SearchProjectsQuery(OWNER, "PORTAL", null));
 
             // ASSERT
             assertThat(found).extracting(Project::getName).containsExactly("Customer Portal");
@@ -156,7 +252,7 @@ class ProjectUseCasesTest {
             persist("Analytics App", true);
 
             // ACT
-            List<Project> found = searchProjects.execute(new SearchProjectsQuery(null, null));
+            List<Project> found = searchProjects.execute(new SearchProjectsQuery(OWNER, null, null));
 
             // ASSERT
             assertThat(found).extracting(Project::getName)
@@ -171,7 +267,7 @@ class ProjectUseCasesTest {
             persist("Analytics App", false);
 
             // ACT
-            List<Project> found = searchProjects.execute(new SearchProjectsQuery(null, true));
+            List<Project> found = searchProjects.execute(new SearchProjectsQuery(OWNER, null, true));
 
             // ASSERT
             assertThat(found).extracting(Project::getName).containsExactly("Customer Portal");
@@ -182,13 +278,27 @@ class ProjectUseCasesTest {
         void shouldHideDeletedProjects() {
             // ARRANGE
             Project project = persist("Customer Portal", true);
-            deleteProject.execute(project.getId());
+            deleteProject.execute(OWNER, project.getId());
 
             // ACT
-            List<Project> found = searchProjects.execute(new SearchProjectsQuery(null, null));
+            List<Project> found = searchProjects.execute(new SearchProjectsQuery(OWNER, null, null));
 
             // ASSERT
             assertThat(found).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should return only the logged-in client's projects")
+        void shouldReturnOnlyOwnProjects() {
+            // ARRANGE
+            persist("Customer Portal", true);
+            persist(OTHER_CLIENT, "Partner Portal", true);
+
+            // ACT
+            List<Project> found = searchProjects.execute(new SearchProjectsQuery(OWNER, "portal", null));
+
+            // ASSERT
+            assertThat(found).extracting(Project::getName).containsExactly("Customer Portal");
         }
     }
 

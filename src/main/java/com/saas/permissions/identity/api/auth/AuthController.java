@@ -4,8 +4,6 @@ import java.util.UUID;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,6 +22,7 @@ import com.saas.permissions.identity.application.auth.RefreshSessionUseCase;
 import com.saas.permissions.identity.application.auth.RevokeRefreshTokenUseCase;
 import com.saas.permissions.identity.application.auth.command.LoginCommand;
 import com.saas.permissions.identity.application.client.FindClientByIdUseCase;
+import com.saas.permissions.shared.api.CurrentClientId;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -104,9 +103,8 @@ public class AuthController {
             @ApiResponse(responseCode = "404", description = "Cliente não encontrado"),
             @ApiResponse(responseCode = "500", description = "Erro interno do servidor")
     })
-    public ResponseEntity<ClientResponse> me(@AuthenticationPrincipal Jwt jwt) {
-        // The sub claim is the client's id (JwtAccessTokenIssuer); the signature guarantees it came from us.
-        var client = findClientByIdUseCase.execute(UUID.fromString(jwt.getSubject()));
+    public ResponseEntity<ClientResponse> me(@CurrentClientId UUID clientId) {
+        var client = findClientByIdUseCase.execute(clientId);
         return ResponseEntity.ok(clientResponseMapper.map(client));
     }
 

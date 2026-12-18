@@ -29,6 +29,7 @@ import com.saas.permissions.project.application.project.PurgeProjectUseCase;
 import com.saas.permissions.project.application.project.SearchProjectsUseCase;
 import com.saas.permissions.project.application.project.UpdateProjectUseCase;
 import com.saas.permissions.project.domain.project.Project;
+import com.saas.permissions.shared.api.CurrentClientId;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -37,6 +38,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
+/**
+ * The logged-in client's projects. Each method takes the client from the token ({@link CurrentClientId}) and hands it
+ * to the use case, which only ever sees that client's projects: another client's project answers 404, like one that
+ * does not exist.
+ */
 @RestController
 @RequestMapping("/projects")
 @RequiredArgsConstructor
@@ -56,11 +62,13 @@ public class ProjectController {
     private final ProjectResponseMapper projectResponseMapper;
 
     @GetMapping
-    @Operation(summary = "Lista os projetos, com filtro opcional por nome e por situacao")
+    @Operation(summary = "Lista os projetos do cliente logado, com filtro opcional por nome e por situação")
     @ApiResponse(responseCode = "200", description = "Lista devolvida com sucesso")
-    public ResponseEntity<List<ProjectResponse>> searchProjects(@Valid SearchProjectsRequest request) {
+    public ResponseEntity<List<ProjectResponse>> searchProjects(
+            @CurrentClientId UUID clientId,
+            @Valid SearchProjectsRequest request) {
 
-        List<Project> projects = searchProjectsUseCase.execute(searchProjectsMapper.map(request));
+        List<Project> projects = searchProjectsUseCase.execute(searchProjectsMapper.map(clientId, request));
 
         return ResponseEntity.ok(projects.stream().map(projectResponseMapper::map).toList());
     }
@@ -69,22 +77,25 @@ public class ProjectController {
     @Operation(summary = "Obtem um projeto pelo identificador")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Projeto encontrado"),
-            @ApiResponse(responseCode = "404", description = "Projeto inexistente ou excluido")
+            @ApiResponse(responseCode = "404", description = "Projeto inexistente, excluído ou de outro cliente")
     })
-    public ResponseEntity<ProjectResponse> getProject(@PathVariable UUID projectId) {
-        Project project = findProjectByIdUseCase.execute(projectId);
+    public ResponseEntity<ProjectResponse> getProject(@CurrentClientId UUID clientId, @PathVariable UUID projectId) {
+        Project project = findProjectByIdUseCase.execute(clientId, projectId);
 
         return ResponseEntity.ok(projectResponseMapper.map(project));
     }
 
     @PostMapping
-    @Operation(summary = "Cria um projeto")
+    @Operation(summary = "Cria um projeto do cliente logado")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Projeto criado"),
             @ApiResponse(responseCode = "400", description = "Dados invalidos")
     })
-    public ResponseEntity<ProjectResponse> createProject(@RequestBody @Valid CreateProjectRequest request) {
-        Project project = createProjectUseCase.execute(createProjectMapper.map(request));
+    public ResponseEntity<ProjectResponse> createProject(
+            @CurrentClientId UUID clientId,
+            @RequestBody @Valid CreateProjectRequest request) {
+
+        Project project = createProjectUseCase.execute(createProjectMapper.map(clientId, request));
 
         return ResponseEntity
                 .created(URI.create("/projects/" + project.getId()))
@@ -96,14 +107,15 @@ public class ProjectController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Projeto alterado"),
             @ApiResponse(responseCode = "400", description = "Dados invalidos"),
-            @ApiResponse(responseCode = "404", description = "Projeto inexistente ou excluido"),
+            @ApiResponse(responseCode = "404", description = "Projeto inexistente, excluído ou de outro cliente"),
             @ApiResponse(responseCode = "409", description = "Limite de cargos menor que os cargos ja cadastrados")
     })
     public ResponseEntity<ProjectResponse> updateProject(
+            @CurrentClientId UUID clientId,
             @PathVariable UUID projectId,
             @RequestBody @Valid UpdateProjectRequest request) {
 
-        Project project = updateProjectUseCase.execute(updateProjectMapper.map(projectId, request));
+        Project project = updateProjectUseCase.execute(updateProjectMapper.map(clientId, projectId, request));
 
         return ResponseEntity.ok(projectResponseMapper.map(project));
     }
@@ -112,10 +124,10 @@ public class ProjectController {
     @Operation(summary = "Exclui logicamente um projeto")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Projeto excluido"),
-            @ApiResponse(responseCode = "404", description = "Projeto inexistente ou ja excluido")
+            @ApiResponse(responseCode = "404", description = "Projeto inexistente, já excluído ou de outro cliente")
     })
-    public ResponseEntity<Void> deleteProject(@PathVariable UUID projectId) {
-        deleteProjectUseCase.execute(projectId);
+    public ResponseEntity<Void> deleteProject(@CurrentClientId UUID clientId, @PathVariable UUID projectId) {
+        deleteProjectUseCase.execute(clientId, projectId);
 
         return ResponseEntity.noContent().build();
     }
@@ -124,10 +136,10 @@ public class ProjectController {
     @Operation(summary = "Remove definitivamente um projeto e, em cascata, seus cargos e rotas")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Projeto removido definitivamente"),
-            @ApiResponse(responseCode = "404", description = "Projeto inexistente")
+            @ApiResponse(responseCode = "404", description = "Projeto inexistente ou de outro cliente")
     })
-    public ResponseEntity<Void> purgeProject(@PathVariable UUID projectId) {
-        purgeProjectUseCase.execute(projectId);
+    public ResponseEntity<Void> purgeProject(@CurrentClientId UUID clientId, @PathVariable UUID projectId) {
+        purgeProjectUseCase.execute(clientId, projectId);
 
         return ResponseEntity.noContent().build();
     }

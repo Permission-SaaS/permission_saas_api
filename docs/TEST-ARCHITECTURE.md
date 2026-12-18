@@ -293,7 +293,7 @@ class ClientTest {
 
 É a mesma classe de problema descrita no ADR-002 (`@Data` no domínio) — enquanto o agregado for mutável por fora, cada operação que valida vários campos merece um teste de "não alterou nada".
 
-`ProjectUseCasesTest` usa um `FakeProjectRepository` próprio, e não a implementação real: o teste de use case não deve subir contexto Spring nem banco. O fake replica o contrato da porta — inclusive o filtro de `deletedAt` e a ordenação que as consultas derivadas fazem no banco —, e é isso que mantém o teste unitário fiel ao comportamento de produção. Quando uma consulta derivada muda, o fake muda junto; o `ProjectRepositoryAdapterIT` é quem prova que a derivada realmente faz o que o fake finge.
+`ProjectUseCasesTest` usa um `FakeProjectRepository` próprio, e não a implementação real: o teste de use case não deve subir contexto Spring nem banco. O fake replica o contrato da porta — inclusive o filtro do dono, o de `deletedAt` e a ordenação que as consultas derivadas fazem no banco —, e é isso que mantém o teste unitário fiel ao comportamento de produção. Quando uma consulta derivada muda, o fake muda junto; o `ProjectRepositoryAdapterIT` é quem prova que a derivada realmente faz o que o fake finge.
 
 ---
 
@@ -414,7 +414,9 @@ Testa se o adapter JPA está mapeando corretamente os dados para o banco.
 |---|---|
 | gravar e recarregar o agregado com cargos e rotas | o `@OneToMany`/`@ManyToOne` e o `cascade = ALL` — sem eles os filhos não chegam ao banco |
 | adicionar um cargo a um projeto já gravado | o `merge` do adapter: ele muta a coleção gerenciada em vez de substituí-la, que é o que `orphanRemoval = true` exige |
-| filtrar por trecho do nome ignorando maiúsculas | a consulta derivada `findByDeletedAtIsNullAndNameContainingIgnoreCaseOrderByNameAsc` |
+| filtrar por trecho do nome ignorando maiúsculas | a consulta derivada `findByClientIdAndDeletedAtIsNullAndNameContainingIgnoreCaseOrderByNameAsc` |
+| buscar só os projetos do cliente | o `clientId` na mesma consulta: sem ele, a lista de um cliente mostraria os projetos de todos |
+| achar pelo id só para o dono, mesmo depois do soft delete | o `findByIdAndClientId` da regra de dono, e que ele devolve o excluído, que o purge precisa apagar |
 | não devolver projetos excluídos logicamente | que o filtro de `deletedAt` está no banco, e que o soft delete **não** apagou a linha |
 | remover em cascata cargos e rotas no `deleteById` | a cascata do `orphanRemoval` + `ON DELETE CASCADE`, usada pelo `PurgeProjectUseCase` |
 | gravar e recarregar a concessão de uma rota a um cargo | o `@ManyToOne` duplo da `RoleRouteJpaEntity` e o `save()` em duas etapas do adapter (ADR-007) |
@@ -492,15 +494,18 @@ class ClientRepositoryAdapterIT {
 O `ProjectControllerIT` (`project/api/project`) chama o CRUD de `/projects` com o **MockMvc**, sem abrir porta,
 e o pedido passa por todas as camadas até o PostgreSQL do Testcontainers. Usa o `MockMvcTester`, a versão do
 MockMvc com as asserções do AssertJ (`assertThat(mvc.get().uri("/projects/{id}", id)).hasStatusOk()`). Cada caso
-cria os próprios projetos com um nome único.
+cria os próprios projetos com um nome único, e cada um é um cliente novo: o `jwt()` do `spring-security-test` põe no
+contexto um token com o `sub` = um UUID sorteado por teste, que é o cliente que o `@CurrentClientId` entrega ao
+controller.
 
 | Grupo | O que cobre |
 |---|---|
-| `POST /projects` | 201 com o `Location`; 400 para nome em branco, `maxRoles` menor que 1 e JSON malformado |
+| `POST /projects` | 201 com o `Location` e o `clientId` do token; 400 para nome em branco, `maxRoles` menor que 1 e JSON malformado |
 | `GET /projects` | o projeto pelo id; 404 para id desconhecido; a busca por trecho do nome; excluído não aparece |
 | `PUT /projects/{id}` | alterar tudo; manter o que não foi enviado; 400 para nome em branco; 409 quando o limite fica abaixo dos cargos; 404 para desconhecido e para excluído |
 | `DELETE /projects/{id}` | 204 e depois 404; 404 na segunda exclusão |
-| `DELETE /projects/{id}/purge` | remove de vez; a segunda vez responde 404 |
+| `DELETE /projects/{id}/purge` | remove de vez; a segunda vez responde 404; remove também o projeto já excluído logicamente |
+| regra de dono | o `clientId` vem do token, e o do corpo é ignorado; a lista traz só os projetos do cliente; o projeto de outro cliente responde 404 com o mesmo corpo de um id desconhecido; alterar, excluir e o purge do projeto de outro cliente respondem 404 e não mexem nele |
 | erros do cliente | 400 para id que não é UUID, 405 para método não suportado, 404 para URL inexistente, 415 para `Content-Type` que não é JSON (antes, os quatro respondiam 500) |
 
 ## Tipo 5 — Teste da Chain of Responsibility (módulo permission)

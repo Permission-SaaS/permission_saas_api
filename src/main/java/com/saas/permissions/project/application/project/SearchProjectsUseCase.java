@@ -17,7 +17,7 @@ public class SearchProjectsUseCase {
     private final ProjectRepository projectRepository;
 
     public List<Project> execute(SearchProjectsQuery query) {
-        return projectRepository.searchByName(query.name()).stream()
+        return projectRepository.searchByName(query.clientId(), query.name()).stream()
                 .filter(project -> matchesActive(project, query.onlyActive()))
                 .toList();
     }

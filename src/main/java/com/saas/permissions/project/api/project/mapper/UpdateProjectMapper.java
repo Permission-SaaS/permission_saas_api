@@ -10,8 +10,9 @@ import com.saas.permissions.project.application.project.command.UpdateProjectCom
 @Component
 public class UpdateProjectMapper {
 
-    public UpdateProjectCommand map(UUID projectId, UpdateProjectRequest request) {
+    public UpdateProjectCommand map(UUID clientId, UUID projectId, UpdateProjectRequest request) {
         return new UpdateProjectCommand(
+                clientId,
                 projectId,
                 request.name(),
                 request.description(),

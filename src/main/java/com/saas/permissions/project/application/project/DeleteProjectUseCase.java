@@ -17,9 +17,9 @@ public class DeleteProjectUseCase {
 
     private final ProjectRepository projectRepository;
 
-    public void execute(UUID projectId) {
+    public void execute(UUID clientId, UUID projectId) {
 
-        Project project = findProjectByIdUseCase.execute(projectId);
+        Project project = findProjectByIdUseCase.execute(clientId, projectId);
 
         project.delete();
 

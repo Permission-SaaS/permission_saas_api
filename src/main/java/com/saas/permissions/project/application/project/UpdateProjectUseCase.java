@@ -18,7 +18,7 @@ public class UpdateProjectUseCase {
 
     public Project execute(UpdateProjectCommand command) {
 
-        Project project = findProjectByIdUseCase.execute(command.projectId());
+        Project project = findProjectByIdUseCase.execute(command.clientId(), command.projectId());
 
         project.update(command.name(), command.description(), command.maxRoles());
 

@@ -165,7 +165,7 @@ Projeto de um cliente. Agrega os cargos (`Role`) e as rotas protegidas (`Route`)
 | Campo | Tipo | Observação |
 |---|---|---|
 | `id` | UUID | PK |
-| `clientId` | UUID | FK → `Client` |
+| `clientId` | UUID | o `Client` dono, tirado do token na criação; sem FK no banco (migration V5) |
 | `name` | String | — |
 | `description` | String | — |
 | `maxRoles` | Integer | limite de cargos; **`null` = sem limite** |
@@ -192,7 +192,9 @@ Projeto de um cliente. Agrega os cargos (`Role`) e as rotas protegidas (`Route`)
 
 **Invariante:** `deactivate()` num projeto já inativo lança `ProjectAlreadyInactiveException` (409); `activate()` num projeto já ativo lança `ProjectAlreadyActiveException` (409). São transições de estado inválidas, não erros de programação — por isso herdam `BusinessRuleException` e viram 409, nunca 500.
 
-**Consequência para as consultas:** toda leitura de `Project` filtra `deletedAt IS NULL`. Nas etapas 2-3 isso era um `filter` no stream sobre o `Map`; desde a etapa 4 o filtro desceu para o banco, na consulta derivada `findByDeletedAtIsNullAndNameContainingIgnoreCaseOrderByNameAsc()`. Sem esse filtro, um projeto excluído continua aparecendo no `GET /projects` depois de um `DELETE` bem-sucedido.
+**Consequência para as consultas:** toda leitura de `Project` filtra `deletedAt IS NULL`. Nas etapas 2-3 isso era um `filter` no stream sobre o `Map`; desde a etapa 4 o filtro desceu para o banco, na consulta derivada `findByClientIdAndDeletedAtIsNullAndNameContainingIgnoreCaseOrderByNameAsc()`. Sem esse filtro, um projeto excluído continua aparecendo no `GET /projects` depois de um `DELETE` bem-sucedido.
+
+**Regra de dono** (bloco 3 da Full Stack). O cliente logado só enxerga os próprios projetos, e o dono é conferido na consulta, e não depois dela: a porta `ProjectRepository` carrega um projeto do painel só pelo `findByIdAndClientId(id, clientId)`, e lista só pelo `searchByName(clientId, name)`. O `FindProjectByIdUseCase` é o funil por onde passam o obter, o alterar e o excluir; o purge usa a mesma consulta direto, porque apaga também um projeto já excluído. O projeto de outro cliente lança o mesmo `ProjectNotFoundException` (404) de um id que não existe, para a resposta não revelar que o id existe. O `findById` sem cliente fica para a validação de permissão, que chega com uma `ApiKey`, e não com o token de um cliente (ver "A `ApiKey` não é conferida contra o dono do projeto", abaixo). Os cargos, as rotas, as concessões e o import ainda carregam o projeto sem o dono, por um `FindProjectByIdUseCase.execute(projectId)` marcado `@Deprecated(forRemoval = true)`, até a parte C do bloco 3.
 
 **Exclusão definitiva.** A porta `ProjectRepository` ganhou `deleteById(UUID)` na etapa 4, usado só pelo `PurgeProjectUseCase` (`DELETE /projects/{id}/purge`). O soft delete continua sendo comportamento do agregado (`Project.delete()`); a remoção física é uma operação administrativa separada, que apaga cargos e rotas em cascata. Até a etapa 3 a porta não tinha esse método justamente para impedir que a exclusão lógica fosse contornada — a exceção agora é explícita e tem um único chamador.
 

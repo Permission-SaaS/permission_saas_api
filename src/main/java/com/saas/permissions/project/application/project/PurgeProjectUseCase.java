@@ -15,8 +15,10 @@ public class PurgeProjectUseCase {
 
     private final ProjectRepository projectRepository;
 
-    public void execute(UUID projectId) {
-        if (!projectRepository.existsById(projectId)) {
+    public void execute(UUID clientId, UUID projectId) {
+        // Not through FindProjectByIdUseCase: the purge also removes a project that was already soft deleted. The
+        // owner check is the same query, so another client's project is still not found.
+        if (projectRepository.findByIdAndClientId(projectId, clientId).isEmpty()) {
             throw new ProjectNotFoundException(projectId);
         }
 

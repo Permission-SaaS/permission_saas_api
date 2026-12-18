@@ -30,8 +30,12 @@ class ProjectRepositoryAdapterIT {
     private ProjectRepository projectRepository;
 
     private Project newProject(String name) {
+        return newProject(UUID.randomUUID(), name);
+    }
+
+    private Project newProject(UUID clientId, String name) {
         return Project.builder()
-                .clientId(UUID.randomUUID())
+                .clientId(clientId)
                 .name(name)
                 .description("Description of " + name)
                 .maxRoles(5)
@@ -163,15 +167,47 @@ class ProjectRepositoryAdapterIT {
         @DisplayName("should filter by part of the name, ignoring case")
         void shouldSearchByName() {
             // ARRANGE
+            UUID clientId = UUID.randomUUID();
             String marker = UUID.randomUUID().toString().substring(0, 8);
-            projectRepository.save(newProject("Accounting " + marker));
-            projectRepository.save(newProject("Inventory " + marker));
+            projectRepository.save(newProject(clientId, "Accounting " + marker));
+            projectRepository.save(newProject(clientId, "Inventory " + marker));
 
             // ACT
-            List<Project> found = projectRepository.searchByName("ACCOUNTING " + marker);
+            List<Project> found = projectRepository.searchByName(clientId, "ACCOUNTING " + marker);
 
             // ASSERT
             assertThat(found).extracting(Project::getName).containsExactly("Accounting " + marker);
+        }
+
+        @Test
+        @DisplayName("should search only the given client's projects")
+        void shouldSearchOnlyTheClientsProjects() {
+            // ARRANGE
+            UUID clientId = UUID.randomUUID();
+            String marker = UUID.randomUUID().toString();
+            projectRepository.save(newProject(clientId, "Mine " + marker));
+            projectRepository.save(newProject("Someone else's " + marker));
+
+            // ACT
+            List<Project> found = projectRepository.searchByName(clientId, marker);
+
+            // ASSERT
+            assertThat(found).extracting(Project::getName).containsExactly("Mine " + marker);
+        }
+
+        @Test
+        @DisplayName("should find a project by id only for its owner, even after a soft delete")
+        void shouldFindByIdOnlyForOwner() {
+            // ARRANGE
+            UUID clientId = UUID.randomUUID();
+            Project project = newProject(clientId, "Owned " + UUID.randomUUID());
+            projectRepository.save(project);
+            project.delete();
+            projectRepository.save(project);
+
+            // ACT + ASSERT
+            assertThat(projectRepository.findByIdAndClientId(project.getId(), clientId)).isPresent();
+            assertThat(projectRepository.findByIdAndClientId(project.getId(), UUID.randomUUID())).isEmpty();
         }
 
         @Test
@@ -185,7 +221,7 @@ class ProjectRepositoryAdapterIT {
             projectRepository.save(project);
 
             // ACT
-            List<Project> found = projectRepository.searchByName(name);
+            List<Project> found = projectRepository.searchByName(project.getClientId(), name);
 
             // ASSERT
             assertThat(found).isEmpty();
@@ -210,7 +246,7 @@ class ProjectRepositoryAdapterIT {
             projectRepository.deleteById(project.getId());
 
             // ASSERT
-            assertThat(projectRepository.existsById(project.getId())).isFalse();
+            assertThat(projectRepository.findById(project.getId())).isEmpty();
         }
     }
 }
