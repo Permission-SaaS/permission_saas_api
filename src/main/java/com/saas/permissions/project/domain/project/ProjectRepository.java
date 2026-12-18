@@ -10,13 +10,7 @@ public interface ProjectRepository {
 
     Optional<Project> findById(UUID id);
 
-    List<Project> findAll();
-
-    List<Project> findAllActive();
-
     List<Project> searchByName(String name);
-
-    List<Project> findAllByClientId(UUID clientId);
 
     boolean existsById(UUID id);
 

@@ -238,21 +238,4 @@ public class Project {
             throw new ProjectAlreadyDeletedException(this.name);
         }
     }
-
-    @Override
-    public String toString() {
-        return "Project{" +
-                "id=" + id +
-                ", clientId=" + clientId +
-                ", name='" + name + '\'' +
-                ", description='" + description + '\'' +
-                ", maxRoles=" + maxRoles +
-                ", routes=" + routes +
-                ", roles=" + roles +
-                ", isActive=" + isActive +
-                ", createdAt=" + createdAt +
-                ", updatedAt=" + updatedAt +
-                ", deletedAt=" + deletedAt +
-                '}';
-    }
 }

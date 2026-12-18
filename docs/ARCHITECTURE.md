@@ -182,11 +182,11 @@ infrastructure/
 
 Trocar o banco de dados exige apenas um novo adapter — o use case não muda.
 
-**A porta é burra; filtro e ordenação ficam no use case.** `ProjectRepository` expõe só `save`, `findById`, `findAll` e `existsById`. Quem filtra por `deletedAt`, por trecho de nome, por método HTTP e quem ordena é o use case (`SearchProjectsUseCase`, `FindProjectRoutesUseCase`). Isso mantém o adapter in-memory e o adapter JPA com a mesma superfície, e concentra a regra de leitura onde ela é testável sem banco. A contrapartida é que consultas que precisem descer para o SQL (paginação, agregação) exigem ampliar a porta — na etapa 4 as consultas derivadas do `JpaRepository` entram por baixo do adapter, sem mudar o use case.
+**A porta é burra; filtro e ordenação ficam no use case.** `ProjectRepository` expõe só `save`, `findById`, `searchByName`, `existsById` e `deleteById`. Quem filtra por `deletedAt`, por trecho de nome, por método HTTP e quem ordena é o use case (`SearchProjectsUseCase`, `FindProjectRoutesUseCase`). Isso mantém o adapter in-memory e o adapter JPA com a mesma superfície, e concentra a regra de leitura onde ela é testável sem banco. A contrapartida é que consultas que precisem descer para o SQL (paginação, agregação) exigem ampliar a porta — na etapa 4 as consultas derivadas do `JpaRepository` entram por baixo do adapter, sem mudar o use case.
 
 **Exceção: a trilha de auditoria filtra no banco.** Ela cresce sem limite, e filtrar em memória carregava a tabela inteira a cada consulta. No `audit-service`, a porta `AuditEventRepository` expõe `search` e `searchDenied` com os filtros como parâmetros, e o adapter os resolve em JPQL — ver ADR-009. O módulo `audit` do monolito só repassa os filtros ao serviço pela porta `AuditTrail` (ADR-010). O `project` continua na regra geral porque o volume por cliente é pequeno.
 
-`ProjectRepository` também não expõe `deleteById`: a remoção é soft delete e é comportamento do agregado (`Project.delete()`); uma remoção física na porta permitiria contorná-lo por fora do domínio.
+A exclusão normal é soft delete e é comportamento do agregado (`Project.delete()`). O `deleteById` da porta, que entrou na etapa 4, é a exceção explícita: só o `PurgeProjectUseCase` o chama (ver `docs/DOMAIN.md` → "Exclusão definitiva").
 
 **Mesma regra vale para comunicação entre módulos, não só para JPA:** `permission/domain/ApiKeyValidator` é uma porta que `permission` define para si mesmo; quem a implementa é `permission/infrastructure/BillingApiKeyValidator`, que por dentro chama o use case `billing.application.subscription.FindActiveApiKeyByPlainKeyUseCase`. Isso mantém `permission/domain` sem importar nada de `billing` — só `permission/infrastructure` conhece a existência do outro módulo, exatamente como só `infrastructure` conhece o JPA.
 
@@ -423,7 +423,7 @@ src/main/java/com/saas/permissions/
 │   │   └── roleroute/     # RoleRoute.java (entidade associativa com histórico)
 │   │       └── exception/ # RouteAccessAlreadyGranted/AlreadyRevoked/NotFoundException
 │   ├── application/
-│   │   ├── project/       # Create/Update/Delete/Purge/FindById/FindAll/Search ProjectUseCase,
+│   │   ├── project/       # Create/Update/Delete/Purge/FindById/Search ProjectUseCase,
 │   │   │   │              # CheckRouteAccessUseCase, RouteAccessResult,
 │   │   │   │              # package-info.java com @NamedInterface("application.project")
 │   │   │   ├── command/   # CreateProjectCommand, UpdateProjectCommand
@@ -436,7 +436,7 @@ src/main/java/com/saas/permissions/
 │   │                      # FindRolePermissionsUseCase
 │   ├── infrastructure/
 │   │   ├── project/       # ProjectJpaEntity (@OneToMany roles/routes), ProjectJpaMapper,
-│   │   │                  # JpaProjectRepository, ProjectRepositoryAdapter, ProjectDemoRunner
+│   │   │                  # JpaProjectRepository, ProjectRepositoryAdapter
 │   │   ├── role/          # RoleJpaEntity (@ManyToOne project, @OneToMany permissions), RoleJpaMapper
 │   │   ├── route/         # RouteJpaEntity (@ManyToOne project, @OneToMany permissions inverso),
 │   │   │   │              # RouteJpaMapper

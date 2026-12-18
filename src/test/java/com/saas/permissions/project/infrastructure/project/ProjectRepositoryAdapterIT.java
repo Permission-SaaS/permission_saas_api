@@ -178,16 +178,17 @@ class ProjectRepositoryAdapterIT {
         @DisplayName("should not return soft-deleted projects")
         void shouldHideSoftDeleted() {
             // ARRANGE
-            Project project = newProject("Deleted " + UUID.randomUUID());
+            String name = "Deleted " + UUID.randomUUID();
+            Project project = newProject(name);
             projectRepository.save(project);
             project.delete();
             projectRepository.save(project);
 
             // ACT
-            List<Project> active = projectRepository.findAllActive();
+            List<Project> found = projectRepository.searchByName(name);
 
             // ASSERT
-            assertThat(active).extracting(Project::getId).doesNotContain(project.getId());
+            assertThat(found).isEmpty();
             assertThat(projectRepository.findById(project.getId())).isPresent();
         }
     }

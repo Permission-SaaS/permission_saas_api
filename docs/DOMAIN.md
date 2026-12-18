@@ -192,11 +192,9 @@ Projeto de um cliente. Agrega os cargos (`Role`) e as rotas protegidas (`Route`)
 
 **Invariante:** `deactivate()` num projeto já inativo lança `ProjectAlreadyInactiveException` (409); `activate()` num projeto já ativo lança `ProjectAlreadyActiveException` (409). São transições de estado inválidas, não erros de programação — por isso herdam `BusinessRuleException` e viram 409, nunca 500.
 
-**Consequência para as consultas:** toda leitura de `Project` filtra `deletedAt IS NULL`. Nas etapas 2-3 isso era um `filter` no stream sobre o `Map`; desde a etapa 4 o filtro desceu para o banco, nas consultas derivadas `findByDeletedAtIsNullOrderByCreatedAtAsc()` e `findByDeletedAtIsNullAndNameContainingIgnoreCaseOrderByNameAsc()`. Sem esse filtro, um projeto excluído continua aparecendo no `GET /projects` depois de um `DELETE` bem-sucedido.
+**Consequência para as consultas:** toda leitura de `Project` filtra `deletedAt IS NULL`. Nas etapas 2-3 isso era um `filter` no stream sobre o `Map`; desde a etapa 4 o filtro desceu para o banco, na consulta derivada `findByDeletedAtIsNullAndNameContainingIgnoreCaseOrderByNameAsc()`. Sem esse filtro, um projeto excluído continua aparecendo no `GET /projects` depois de um `DELETE` bem-sucedido.
 
 **Exclusão definitiva.** A porta `ProjectRepository` ganhou `deleteById(UUID)` na etapa 4, usado só pelo `PurgeProjectUseCase` (`DELETE /projects/{id}/purge`). O soft delete continua sendo comportamento do agregado (`Project.delete()`); a remoção física é uma operação administrativa separada, que apaga cargos e rotas em cascata. Até a etapa 3 a porta não tinha esse método justamente para impedir que a exclusão lógica fosse contornada — a exceção agora é explícita e tem um único chamador.
-
-O `toString()` de `Project` lista `roles` e `routes` — é a representação usada pela rotina de demonstração da Etapa 1.
 
 ### Role
 

@@ -3,7 +3,6 @@ package com.saas.permissions.project.application.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,19 +41,6 @@ class ProjectUseCasesTest {
         }
 
         @Override
-        public List<Project> findAll() {
-            return new ArrayList<>(projects.values());
-        }
-
-        @Override
-        public List<Project> findAllActive() {
-            return projects.values().stream()
-                    .filter(project -> project.getDeletedAt() == null)
-                    .sorted(Comparator.comparing(Project::getCreatedAt))
-                    .toList();
-        }
-
-        @Override
         public List<Project> searchByName(String name) {
             String term = name == null ? "" : name.strip().toLowerCase();
 
@@ -62,14 +48,6 @@ class ProjectUseCasesTest {
                     .filter(project -> project.getDeletedAt() == null)
                     .filter(project -> project.getName().toLowerCase().contains(term))
                     .sorted(Comparator.comparing(Project::getName, String.CASE_INSENSITIVE_ORDER))
-                    .toList();
-        }
-
-        @Override
-        public List<Project> findAllByClientId(UUID clientId) {
-            return projects.values().stream()
-                    .filter(project -> project.getDeletedAt() == null)
-                    .filter(project -> clientId.equals(project.getClientId()))
                     .toList();
         }
 
