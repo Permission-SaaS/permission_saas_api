@@ -23,6 +23,16 @@ Cliente da plataforma — dono de projetos e assinante de um plano.
 | `blockExpiresAt`, `emailVerifiedAt`, `lastLoginAt` | timestamp | — |
 | `createdAt`, `updatedAt`, `deletedAt` | timestamp | soft delete via `deletedAt` |
 
+**Bloqueio por tentativas de login** (métodos do `Client`, que recebem o "agora" do `Clock`, para o teste escolher a hora):
+- `recordFailedLogin(now)`: soma uma tentativa; na quinta seguida (`MAX_FAILED_LOGINS`), marca `blocked` e `blockExpiresAt` = agora + 15 minutos (`LOCK_DURATION`). Um bloqueio já vencido zera a contagem antes de somar.
+- `isLocked(now)`: bloqueado e o bloqueio ainda não venceu. Depois que vence, a conta volta sozinha.
+- `recordSuccessfulLogin(now)`: zera as tentativas e o bloqueio e grava o `lastLoginAt`.
+- `canSignIn()`: `status` `active` e sem `deletedAt`. O login e o refresh usam esta regra; o bloqueio por tentativas vale só no login.
+
+O `blocked` e o `blockExpiresAt` são esse bloqueio temporário; o `status` `blocked` é outra coisa (um bloqueio administrativo, ainda sem uso).
+
+**Limitação:** duas tentativas erradas ao mesmo tempo podem contar como uma (as duas leem o mesmo número e gravam o mesmo resultado). O efeito é dar uma ou duas tentativas a mais antes do bloqueio.
+
 ### RefreshToken
 
 Um refresh token da sessão de um cliente (`identity/domain/auth/`, tabela `refresh_tokens`, migration V12). O access token é um JWT e não fica no banco; o refresh fica, para poder ser girado e revogado.

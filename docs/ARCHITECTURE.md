@@ -249,6 +249,8 @@ Duas camadas de tipos, para conciliar "handler genérico por categoria HTTP" com
    |---|---|---|---|
    | `ClientNotFoundException` | `identity/domain/client/exception/` | `ResourceNotFoundException` | `FindClientByIdUseCase` |
    | `EmailAlreadyInUseException` | `identity/domain/client/exception/` | `BusinessRuleException` | `RegisterClientUseCase` — recebe o email no construtor e monta a mensagem internamente |
+   | `InvalidCredentialsException` | `identity/domain/auth/exception/` | `AuthenticationFailedException` | `LoginUseCase` — uma mensagem só para e-mail inexistente, senha errada e conta que não pode entrar |
+   | `AccountLockedException` | `identity/domain/auth/exception/` | `ResourceLockedException` | `LoginUseCase` — a conta bloqueada por cinco senhas erradas seguidas |
    | `InvalidRefreshTokenException` | `identity/domain/auth/exception/` | `AuthenticationFailedException` | `RotateRefreshTokenUseCase` e `RefreshSessionUseCase` — uma mensagem só para todo refresh recusado (ausente, desconhecido, vencido, revogado, reusado, ou de um cliente desativado ou excluído) |
    | `PlanNotFoundException` | `billing/domain/plan/exception/` | `ResourceNotFoundException` | `FindPlanByIdUseCase` |
    | `PaymentDeclinedException` | `billing/domain/subscription/exception/` | `BusinessRuleException` | `SubscribeToPlanUseCase` — recebe o `subscriptionId` |
@@ -366,14 +368,14 @@ src/main/java/com/saas/permissions/
 │   │   │   └── exception/ # ClientNotFoundException, EmailAlreadyInUseException
 │   │   └── auth/          # RefreshToken.java, RefreshTokenSecret.java, RefreshTokenRepository.java (porta),
 │   │       │              # AccessToken.java, AccessTokenIssuer.java (porta)
-│   │       └── exception/ # InvalidRefreshTokenException
+│   │       └── exception/ # InvalidRefreshTokenException, InvalidCredentialsException, AccountLockedException
 │   ├── application/
 │   │   ├── client/        # RegisterClientUseCase.java, FindClientByIdUseCase.java (@NamedInterface
 │   │   │   │              # "application.client", usada pelo billing), FindAllClientsUseCase.java
 │   │   │   └── command/   # RegisterClientCommand.java
 │   │   └── auth/          # IssueRefreshTokenUseCase, RotateRefreshTokenUseCase, RevokeRefreshTokenUseCase,
-│   │       │              # RefreshSessionUseCase (rotação + access novo), LoginUseCase (o corpo é a parte B1
-│   │       │              # do bloco 3), IssuedRefreshToken e AuthTokens (os resultados)
+│   │       │              # RefreshSessionUseCase (rotação + access novo), LoginUseCase (senha, bloqueio por
+│   │       │              # tentativas e os dois tokens), IssuedRefreshToken e AuthTokens (os resultados)
 │   │       └── command/   # LoginCommand.java
 │   ├── infrastructure/
 │   │   ├── client/        # ClientRepositoryAdapter.java, JpaClientRepository.java, ClientJpaEntity.java

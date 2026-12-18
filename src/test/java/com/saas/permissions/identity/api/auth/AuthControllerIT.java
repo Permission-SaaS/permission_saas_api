@@ -34,8 +34,8 @@ import jakarta.servlet.http.Cookie;
  * The session endpoints over HTTP, with the real JWT encoder and decoder and a real PostgreSQL.
  *
  * <p>
- * The login itself is not covered yet: its use case is part B1 of block 3. Each test starts the session the way the
- * login will, with {@link IssueRefreshTokenUseCase}, and goes on from the refresh.
+ * The refresh, logout and {@code /auth/me} tests start the session with {@link IssueRefreshTokenUseCase}, as the login
+ * does; the login tests register a client through the API and sign in with its password.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -189,6 +189,79 @@ class AuthControllerIT {
     @Nested
     @DisplayName("POST /auth/login")
     class Login {
+
+        private static final String PASSWORD = "password123";
+
+        private String register() {
+            String email = "login-" + UUID.randomUUID() + "@email.com";
+            assertThat(mvc.post().uri("/clients/register")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"name": "Login owner", "email": "%s", "rawPassword": "%s"}
+                            """.formatted(email, PASSWORD)))
+                    .hasStatus(HttpStatus.CREATED);
+            return email;
+        }
+
+        private MvcTestResult login(String email, String password) {
+            return mvc.post().uri("/auth/login")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"email": "%s", "password": "%s"}
+                            """.formatted(email, password))
+                    .exchange();
+        }
+
+        @Test
+        @DisplayName("should start a session with the right password, whatever the e-mail's case")
+        void shouldSignIn() throws Exception {
+            String email = register();
+
+            MvcTestResult result = login(email.toUpperCase(), PASSWORD);
+
+            assertThat(result).hasStatus(HttpStatus.OK);
+            assertThat(result).bodyJson().extractingPath("$.tokenType").isEqualTo("Bearer");
+            assertThat(responseCookie(result).getValue()).isNotBlank();
+            assertThat(mvc.get().uri("/auth/me")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken(result)))
+                    .bodyJson().extractingPath("$.email").isEqualTo(email);
+        }
+
+        @Test
+        @DisplayName("should answer the same 401 for a wrong password and an unknown e-mail")
+        void shouldNotRevealWhichEmailsExist() {
+            String email = register();
+
+            MvcTestResult wrongPassword = login(email, "wrong-password");
+            MvcTestResult unknownEmail = login("nobody-" + UUID.randomUUID() + "@email.com", PASSWORD);
+
+            assertThat(wrongPassword).hasStatus(HttpStatus.UNAUTHORIZED);
+            assertThat(unknownEmail).hasStatus(HttpStatus.UNAUTHORIZED);
+            assertThat(wrongPassword).bodyJson().extractingPath("$.message").isEqualTo("Invalid e-mail or password");
+            assertThat(unknownEmail).bodyJson().extractingPath("$.message").isEqualTo("Invalid e-mail or password");
+        }
+
+        @Test
+        @DisplayName("should lock the account after five wrong passwords, even for the right one")
+        void shouldLockAfterFiveFailures() {
+            String email = register();
+            for (int i = 0; i < 5; i++) {
+                assertThat(login(email, "wrong-password")).hasStatus(HttpStatus.UNAUTHORIZED);
+            }
+
+            assertThat(login(email, PASSWORD)).hasStatus(HttpStatus.LOCKED);
+        }
+
+        @Test
+        @DisplayName("should refuse an inactive client with the same 401")
+        void shouldRefuseAnInactiveClient() {
+            String email = register();
+            Client registered = clientRepository.findByEmail(email).orElseThrow();
+            registered.setStatus(ClientStatus.inactive);
+            clientRepository.save(registered);
+
+            assertThat(login(email, PASSWORD)).hasStatus(HttpStatus.UNAUTHORIZED);
+        }
 
         @Test
         @DisplayName("should answer 400 before reaching the use case when the body is invalid")

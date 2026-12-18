@@ -146,7 +146,7 @@ refresh_token=<valor>; Path=/api/auth; Max-Age=604800; Expires=...; Secure; Http
 
 ### `POST /auth/login`
 
-Confere o e-mail e a senha e inicia uma sessão (uma família nova de refresh tokens). **Em construção:** o caso de uso é a parte B1 do bloco 3 da disciplina Full Stack; até ele chegar, um corpo válido responde `500`.
+Confere o e-mail (sem diferenciar maiúsculas) e a senha e inicia uma sessão (uma família nova de refresh tokens). Só entra um cliente `local`, ativo, não excluído e com senha. Cinco senhas erradas seguidas bloqueiam a conta por 15 minutos; o bloqueio vence sozinho, e um login certo zera a contagem.
 
 **Request** (`LoginRequest`):
 ```json
@@ -158,7 +158,7 @@ Confere o e-mail e a senha e inicia uma sessão (uma família nova de refresh to
 
 **Response** `200 OK` (`TokenResponse`, acima) e o cookie `refresh_token`.
 
-**Erros:** `400 Bad Request` para e-mail inválido ou campo vazio; `401 Unauthorized` para e-mail inexistente ou senha errada, com a **mesma** mensagem nos dois casos, para a resposta não revelar quais e-mails têm conta; `423 Locked` para uma conta bloqueada por tentativas erradas.
+**Erros:** `400 Bad Request` para e-mail inválido ou campo vazio; `401 Unauthorized` (`"Invalid e-mail or password"`) para e-mail inexistente, senha errada ou conta que não pode entrar, com a **mesma** mensagem em todos os casos, para a resposta não revelar quais e-mails têm conta; `423 Locked` para uma conta bloqueada, mesmo com a senha certa.
 
 ```bash
 curl -i -X POST http://localhost:8080/auth/login \
