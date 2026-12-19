@@ -1,16 +1,16 @@
 package com.saas.permissions.billing.api.subscription.mapper;
 
+import java.util.UUID;
+
 import org.springframework.stereotype.Component;
 
 import com.saas.permissions.billing.api.subscription.dto.SubscribeToPlanRequest;
 import com.saas.permissions.billing.application.subscription.command.SubscribeToPlanCommand;
-import com.saas.permissions.shared.domain.Mapper;
 
 @Component
-public class SubscribeToPlanMapper implements Mapper<SubscribeToPlanRequest, SubscribeToPlanCommand> {
+public class SubscribeToPlanMapper {
 
-    @Override
-    public SubscribeToPlanCommand map(SubscribeToPlanRequest request) {
-        return new SubscribeToPlanCommand(request.clientId(), request.planId());
+    public SubscribeToPlanCommand map(UUID clientId, SubscribeToPlanRequest request) {
+        return new SubscribeToPlanCommand(clientId, request.planId());
     }
 }

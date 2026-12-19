@@ -1,6 +1,5 @@
 package com.saas.permissions.identity.domain.client;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,8 +12,6 @@ public interface ClientRepository {
     Optional<Client> findByEmail(String email);
 
     Optional<Client> findById(UUID id);
-
-    List<Client> findAll();
 
     Client save(Client client);
 }

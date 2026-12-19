@@ -84,31 +84,7 @@ curl -X POST http://localhost:8080/clients/register \
   -d '{"name":"Jairo Neto","email":"jairo@example.com","phone":"11999999999","rawPassword":"senha123"}'
 ```
 
-**Importante:** o `id` retornado aqui (ou em `GET /clients`) é o `clientId` usado em `POST /subscriptions` — não há outra forma de obtê-lo pela API.
-
----
-
-### `GET /clients`
-
-Lista todos os `Client` cadastrados.
-
-**Response** `200 OK` — array de `ClientResponse` (mesmo formato do registro acima).
-
-```bash
-curl http://localhost:8080/clients
-```
-
----
-
-### `GET /clients/{clientId}`
-
-Busca um `Client` pelo id.
-
-**Response** `200 OK` (`ClientResponse`, mesmo formato acima). **Erros:** `404 Not Found` se `clientId` não existir (`FindClientByIdUseCase` → `ClientNotFoundException`).
-
-```bash
-curl http://localhost:8080/clients/8f14e45f-ceea-4c72-8a13-000000000000
-```
+**Não há `GET /clients` nem `GET /clients/{clientId}`.** Os dois saíram no bloco 3 da Full Stack, porque qualquer cliente logado leria o e-mail de todos os outros. O cliente logado se lê em `GET /auth/me`, e o `id` dele é o `sub` do access token: nenhum endpoint recebe mais o `clientId` no corpo.
 
 ---
 
@@ -212,7 +188,7 @@ curl http://localhost:8080/auth/me -H "Authorization: Bearer <accessToken>"
 
 ### `POST /plans`
 
-Cadastra um `Plan`.
+Cadastra um `Plan`. Exige o access token, de qualquer cliente logado: ainda não existe papel de administrador, e essa é uma limitação conhecida.
 
 **Request** (`RegisterPlanRequest`): `name` (obrigatório), `description`, `maxProjects`, `maxUsersPerProject`, `price` (obrigatório, positivo).
 
@@ -224,6 +200,7 @@ Cadastra um `Plan`.
 
 ```bash
 curl -X POST http://localhost:8080/plans \
+  -H "Authorization: Bearer <accessToken>" \
   -H "Content-Type: application/json" \
   -d '{"name":"Pro","description":"Plano padrão","maxProjects":10,"maxUsersPerProject":50,"price":99.90}'
 ```
@@ -268,12 +245,11 @@ curl http://localhost:8080/plans/3f2504e0-4f89-11d3-9a0c-000000000000
 
 ### `POST /subscriptions`
 
-Assina um `Plan` para um `Client` já cadastrado. Cobra via `PaymentGateway` (simulado); se aprovado, ativa a `Subscription` e gera uma `ApiKey`.
+Assina um `Plan` para o cliente logado, o `sub` do access token. Cobra via `PaymentGateway` (simulado); se aprovado, ativa a `Subscription` e gera uma `ApiKey`.
 
-**Request** (`SubscribeToPlanRequest`):
+**Request** (`SubscribeToPlanRequest`). Desde o bloco 3 da Full Stack o corpo não tem mais o `clientId`; um `clientId` enviado é ignorado:
 ```json
 {
-  "clientId": "8f14e45f-ceea-4c72-8a13-000000000000",
   "planId": "3f2504e0-4f89-11d3-9a0c-000000000000"
 }
 ```
@@ -291,7 +267,7 @@ Assina um `Plan` para um `Client` já cadastrado. Cobra via `PaymentGateway` (si
 
 **Importante:** `apiKey` só aparece em texto puro nesta resposta. Depois disso só o hash (`keyHash`) é persistido — não há endpoint para recuperar a chave em claro novamente.
 
-**Erros:** `404 Not Found` se `clientId` ou `planId` não existirem (`FindClientByIdUseCase` → `ClientNotFoundException`, `FindPlanByIdUseCase` → `PlanNotFoundException`); `409 Conflict` se o pagamento for recusado — marca a `Subscription` como `canceled`/rejeitada e lança `PaymentDeclinedException` (sem gerar `ApiKey`); `409 Conflict` se o `Client` já possuir uma `Subscription` `active` (dentro do prazo) para o **mesmo** `planId` (`ActiveSubscriptionExistsException`, mensagem `"Client already has an active subscription to this plan..."`).
+**Erros:** `401` sem o access token; `400` sem o `planId`; `404 Not Found` se o `planId` não existir (`FindPlanByIdUseCase` → `PlanNotFoundException`) ou se o cliente do token tiver sido removido depois do login (`FindClientByIdUseCase` → `ClientNotFoundException`); `409 Conflict` se o pagamento for recusado — marca a `Subscription` como `canceled`/rejeitada e lança `PaymentDeclinedException` (sem gerar `ApiKey`); `409 Conflict` se o `Client` já possuir uma `Subscription` `active` (dentro do prazo) para o **mesmo** `planId` (`ActiveSubscriptionExistsException`, mensagem `"Client already has an active subscription to this plan..."`).
 
 > **Pendência — `402 Payment Required` para pagamento recusado.** Hoje os dois conflitos deste
 > endpoint devolvem **409**, porque `ActiveSubscriptionExistsException` e `PaymentDeclinedException`
@@ -322,8 +298,9 @@ Assina um `Plan` para um `Client` já cadastrado. Cobra via `PaymentGateway` (si
 
 ```bash
 curl -X POST http://localhost:8080/subscriptions \
+  -H "Authorization: Bearer <accessToken>" \
   -H "Content-Type: application/json" \
-  -d '{"clientId":"8f14e45f-ceea-4c72-8a13-000000000000","planId":"3f2504e0-4f89-11d3-9a0c-000000000000"}'
+  -d '{"planId":"3f2504e0-4f89-11d3-9a0c-000000000000"}'
 ```
 
 ---

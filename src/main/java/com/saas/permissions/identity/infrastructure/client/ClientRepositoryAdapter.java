@@ -1,6 +1,5 @@
 package com.saas.permissions.identity.infrastructure.client;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,11 +24,6 @@ public class ClientRepositoryAdapter implements ClientRepository {
     @Override
     public boolean existsById(UUID id) {
         return jpa.existsById(id);
-    }
-
-    @Override
-    public List<Client> findAll() {
-        return jpa.findAll().stream().map(this::toDomain).toList();
     }
 
     @Override

@@ -159,7 +159,7 @@ A interface `Mapper<I, O>` fica em `shared/domain/` e é reutilizada por todos o
 
 **Por que `UpdateProjectRequest` não tem `@NotBlank`.** O domínio precisa distinguir "não informado" (nulo, mantém) de "informado vazio" (string em branco, é erro). Um `@NotBlank` no DTO recusaria os dois casos na borda e tiraria do agregado a decisão — `Project.update()` é quem lança `InvalidProjectDataException` — que responde **400**, e não 409, desde que passou a herdar `InvalidDataException`. O `docs/API.md` já descrevia esse endpoint como "`400` em dados inválidos": a mudança alinhou o código ao contrato que estava documentado.
 
-**Nem todo mapper implementa `Mapper<I, O>`.** A interface tem uma entrada só, e alguns mappers montam o command a partir de mais de uma origem: no `AddRoleToProjectMapper` e no `AddRouteToProjectMapper`, o identificador vem do caminho e o restante do corpo; no `CreateProjectMapper` e no `SearchProjectsMapper`, o cliente vem do token (`@CurrentClientId`) e o restante do corpo ou dos filtros; o `UpdateProjectMapper` junta os três. Eles ficam fora da interface, mas continuam em `api/mapper/` — o controller segue apenas repassando dados, sem montar command inline. Os demais (`SearchAuditEventsMapper` e todos os de resposta) implementam `Mapper<I, O>` normalmente.
+**Nem todo mapper implementa `Mapper<I, O>`.** A interface tem uma entrada só, e alguns mappers montam o command a partir de mais de uma origem, sempre com o cliente vindo do token (`@CurrentClientId`): no `CreateProjectMapper`, no `SearchProjectsMapper` e no `SubscribeToPlanMapper`, o restante vem do corpo ou dos filtros; no `UpdateProjectMapper`, no `AddRoleToProjectMapper` e no `AddRouteToProjectMapper`, o projeto vem do caminho e o restante do corpo. Eles ficam fora da interface, mas continuam em `api/mapper/` — o controller segue apenas repassando dados, sem montar command inline. Os demais (os de cadastro, como o `RegisterClientMapper`, o `SearchAuditEventsMapper` e todos os de resposta) implementam `Mapper<I, O>` normalmente.
 
 **Serialização do 1-N sem referência circular.** `ProjectResponse` embute os filhos, e `RoleResponse`/`RouteResponse` expõem o pai como `projectId` (UUID), não como objeto. O ciclo se fecha do lado do filho, o que dispensa `@JsonIgnore` ou `@JsonManagedReference` — a decisão está no formato do DTO, não em anotação de serialização.
 
@@ -374,7 +374,7 @@ src/main/java/com/saas/permissions/
 │   │       └── exception/ # InvalidRefreshTokenException, InvalidCredentialsException, AccountLockedException
 │   ├── application/
 │   │   ├── client/        # RegisterClientUseCase.java, FindClientByIdUseCase.java (@NamedInterface
-│   │   │   │              # "application.client", usada pelo billing), FindAllClientsUseCase.java
+│   │   │   │              # "application.client", usada pelo billing e pelo GET /auth/me)
 │   │   │   └── command/   # RegisterClientCommand.java
 │   │   └── auth/          # IssueRefreshTokenUseCase, RotateRefreshTokenUseCase, RevokeRefreshTokenUseCase,
 │   │       │              # RefreshSessionUseCase (rotação + access novo), LoginUseCase (senha, bloqueio por

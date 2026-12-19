@@ -4,9 +4,10 @@ import java.util.UUID;
 
 import jakarta.validation.constraints.NotNull;
 
+/**
+ * The plan to subscribe to. The client is not here: it is the logged-in one, from the token.
+ */
 public record SubscribeToPlanRequest(
-
-        @NotNull UUID clientId,
 
         @NotNull UUID planId) {
 }

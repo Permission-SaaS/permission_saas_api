@@ -1,5 +1,7 @@
 package com.saas.permissions.billing.api.subscription;
 
+import java.util.UUID;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -12,6 +14,7 @@ import com.saas.permissions.billing.api.subscription.dto.SubscriptionResponse;
 import com.saas.permissions.billing.api.subscription.mapper.SubscribeToPlanMapper;
 import com.saas.permissions.billing.api.subscription.mapper.SubscriptionResponseMapper;
 import com.saas.permissions.billing.application.subscription.SubscribeToPlanUseCase;
+import com.saas.permissions.shared.api.CurrentClientId;
 import com.saas.permissions.shared.api.dto.ErrorResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -35,7 +38,7 @@ public class SubscriptionController {
     private final SubscriptionResponseMapper subscriptionResponseMapper;
 
     @PostMapping
-    @Operation(summary = "Assina um plano para um cliente ja cadastrado, cobra o pagamento e gera a ApiKey")
+    @Operation(summary = "Assina um plano para o cliente logado, cobra o pagamento e gera a ApiKey")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Assinatura criada com sucesso"),
             @ApiResponse(responseCode = "400", description = "Requisicao invalida"),
@@ -49,8 +52,10 @@ public class SubscriptionController {
             })),
             @ApiResponse(responseCode = "500", description = "Erro interno do servidor")
     })
-    public ResponseEntity<SubscriptionResponse> subscribe(@RequestBody @Valid SubscribeToPlanRequest request) {
-        var result = subscribeToPlanUseCase.execute(subscribeToPlanMapper.map(request));
+    public ResponseEntity<SubscriptionResponse> subscribe(
+            @CurrentClientId UUID clientId,
+            @RequestBody @Valid SubscribeToPlanRequest request) {
+        var result = subscribeToPlanUseCase.execute(subscribeToPlanMapper.map(clientId, request));
         return ResponseEntity.status(HttpStatus.CREATED).body(subscriptionResponseMapper.map(result));
     }
 }

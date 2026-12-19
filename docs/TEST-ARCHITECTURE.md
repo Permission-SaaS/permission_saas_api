@@ -54,14 +54,16 @@ src/test/java/com/saas/permissions/
 │   ├── infrastructure/
 │   │   └── ClientRepositoryAdapterIT.java     ← testa o repositório (integration)
 │   └── api/
-│       └── ClientControllerTest.java          ← testa o controller HTTP (slice)
+│       └── ClientControllerIT.java            ← sem GET /clients: só o cadastro sobrou (existe)
 │
 ├── billing/
 │   ├── domain/
 │   ├── application/
 │   │   └── SubscribeToPlanUseCaseTest.java
-│   └── infrastructure/
-│       └── FakePaymentGatewayAdapterTest.java
+│   ├── infrastructure/
+│   │   └── FakePaymentGatewayAdapterTest.java
+│   └── api/subscription/
+│       └── SubscriptionControllerIT.java      ← a assinatura do cliente do token (existe)
 │
 ├── project/
 │   ├── application/
@@ -508,6 +510,22 @@ controller.
 | `DELETE /projects/{id}/purge` | remove de vez; a segunda vez responde 404; remove também o projeto já excluído logicamente |
 | regra de dono | o `clientId` vem do token, e o do corpo é ignorado; a lista traz só os projetos do cliente; o projeto de outro cliente responde 404 com o mesmo corpo de um id desconhecido; alterar, excluir e o purge do projeto de outro cliente respondem 404 e não mexem nele; os cargos, as rotas, as concessões e o import de rotas do projeto de outro cliente também respondem 404, e o projeto continua com o mesmo cargo, a mesma rota e a concessão ativa |
 | erros do cliente | 400 para id que não é UUID, 405 para método não suportado, 404 para URL inexistente, 415 para `Content-Type` que não é JSON (antes, os quatro respondiam 500) |
+
+## A assinatura e os clientes — `SubscriptionControllerIT` e `ClientControllerIT`
+
+O `SubscriptionControllerIT` (`billing/api/subscription`) assina um plano pelo `POST /subscriptions` com o
+`jwt()` de um cliente salvo pelo teste, porque o caso de uso confere que o cliente existe. O gateway de
+pagamento é o simulado, que sempre aprova.
+
+| Caso | O que cobre |
+|---|---|
+| cliente do token | 201 com a `ApiKey`; a assinatura ativa é do cliente do token, e não do `clientId` mandado no corpo |
+| cliente removido | 404 `Client not found` quando o `sub` do token não é mais um cliente |
+| corpo inválido | 400 sem o `planId` |
+
+O `ClientControllerIT` (`identity/api/client`) guarda a decisão do bloco 3: com o `GET /clients` e o
+`GET /clients/{id}`, qualquer cliente logado lia o e-mail de todos os outros. O teste cadastra um cliente e,
+com o token de outro, recebe 404 nas duas rotas.
 
 ## A segurança ponta a ponta — `SecurityIT`
 
