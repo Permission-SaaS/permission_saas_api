@@ -18,8 +18,8 @@ public class FindProjectRoutesUseCase {
 
     private final FindProjectByIdUseCase findProjectByIdUseCase;
 
-    public List<Route> execute(UUID projectId, String httpMethod) {
-        return findProjectByIdUseCase.execute(projectId).getRoutes().stream()
+    public List<Route> execute(UUID clientId, UUID projectId, String httpMethod) {
+        return findProjectByIdUseCase.execute(clientId, projectId).getRoutes().stream()
                 .filter(route -> httpMethod == null || httpMethod.isBlank()
                         || route.getHttpMethod().equalsIgnoreCase(httpMethod))
                 .sorted(Comparator.comparing(Route::getPath, String.CASE_INSENSITIVE_ORDER))

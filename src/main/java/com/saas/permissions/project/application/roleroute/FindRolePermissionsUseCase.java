@@ -20,8 +20,8 @@ public class FindRolePermissionsUseCase {
 
     private final FindProjectByIdUseCase findProjectByIdUseCase;
 
-    public List<RoleRoute> execute(UUID projectId, UUID roleId, boolean includeRevoked) {
-        Project project = findProjectByIdUseCase.execute(projectId);
+    public List<RoleRoute> execute(UUID clientId, UUID projectId, UUID roleId, boolean includeRevoked) {
+        Project project = findProjectByIdUseCase.execute(clientId, projectId);
 
         Role role = project.findRole(roleId).orElseThrow(() -> new RoleNotFoundException(roleId));
 

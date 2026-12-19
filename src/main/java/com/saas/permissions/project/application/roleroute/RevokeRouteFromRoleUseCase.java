@@ -18,8 +18,8 @@ public class RevokeRouteFromRoleUseCase {
     private final FindProjectByIdUseCase findProjectByIdUseCase;
     private final ProjectRepository projectRepository;
 
-    public RoleRoute execute(UUID projectId, UUID roleId, UUID routeId) {
-        Project project = findProjectByIdUseCase.execute(projectId);
+    public RoleRoute execute(UUID clientId, UUID projectId, UUID roleId, UUID routeId) {
+        Project project = findProjectByIdUseCase.execute(clientId, projectId);
 
         RoleRoute permission = project.revokeRouteFromRole(roleId, routeId);
 

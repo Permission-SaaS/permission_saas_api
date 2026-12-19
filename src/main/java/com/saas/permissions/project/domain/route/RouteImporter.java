@@ -9,5 +9,8 @@ import java.util.UUID;
  */
 public interface RouteImporter {
 
-    RouteImportResult importRoutes(UUID projectId, InputStream csv);
+    /**
+     * @param clientId the logged-in client, who owns the project; each route is written through the owner rule
+     */
+    RouteImportResult importRoutes(UUID clientId, UUID projectId, InputStream csv);
 }

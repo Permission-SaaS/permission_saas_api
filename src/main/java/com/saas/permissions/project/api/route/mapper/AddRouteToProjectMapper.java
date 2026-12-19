@@ -10,8 +10,9 @@ import com.saas.permissions.project.application.route.command.AddRouteToProjectC
 @Component
 public class AddRouteToProjectMapper {
 
-    public AddRouteToProjectCommand map(UUID projectId, AddRouteRequest request) {
+    public AddRouteToProjectCommand map(UUID clientId, UUID projectId, AddRouteRequest request) {
         return new AddRouteToProjectCommand(
+                clientId,
                 projectId,
                 request.name(),
                 request.path(),

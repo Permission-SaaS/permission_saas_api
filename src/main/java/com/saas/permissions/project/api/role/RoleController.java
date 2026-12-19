@@ -16,6 +16,7 @@ import com.saas.permissions.project.api.role.mapper.AddRoleToProjectMapper;
 import com.saas.permissions.project.api.role.mapper.RoleResponseMapper;
 import com.saas.permissions.project.application.role.AddRoleToProjectUseCase;
 import com.saas.permissions.project.domain.role.Role;
+import com.saas.permissions.shared.api.CurrentClientId;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -40,14 +41,15 @@ public class RoleController {
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Cargo adicionado"),
             @ApiResponse(responseCode = "400", description = "Dados invalidos"),
-            @ApiResponse(responseCode = "404", description = "Projeto inexistente ou excluido"),
+            @ApiResponse(responseCode = "404", description = "Projeto inexistente, excluido ou de outro cliente"),
             @ApiResponse(responseCode = "409", description = "Cargo duplicado ou limite do plano excedido")
     })
     public ResponseEntity<RoleResponse> addRole(
+            @CurrentClientId UUID clientId,
             @PathVariable UUID projectId,
             @RequestBody @Valid AddRoleRequest request) {
 
-        Role role = addRoleToProjectUseCase.execute(addRoleToProjectMapper.map(projectId, request));
+        Role role = addRoleToProjectUseCase.execute(addRoleToProjectMapper.map(clientId, projectId, request));
 
         return ResponseEntity.status(HttpStatus.CREATED).body(roleResponseMapper.map(role));
     }

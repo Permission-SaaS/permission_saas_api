@@ -19,6 +19,7 @@ import com.saas.permissions.project.application.roleroute.FindRolePermissionsUse
 import com.saas.permissions.project.application.roleroute.GrantRouteToRoleUseCase;
 import com.saas.permissions.project.application.roleroute.RevokeRouteFromRoleUseCase;
 import com.saas.permissions.project.domain.roleroute.RoleRoute;
+import com.saas.permissions.shared.api.CurrentClientId;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -42,15 +43,16 @@ public class RoleRouteController {
     @Operation(summary = "Concede ao cargo o acesso a uma rota do projeto")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Acesso concedido"),
-            @ApiResponse(responseCode = "404", description = "Projeto, cargo ou rota inexistente"),
+            @ApiResponse(responseCode = "404", description = "Projeto (inexistente, excluido ou de outro cliente), cargo ou rota inexistente"),
             @ApiResponse(responseCode = "409", description = "O cargo ja possui concessao ativa nessa rota")
     })
     public ResponseEntity<RolePermissionResponse> grant(
+            @CurrentClientId UUID clientId,
             @PathVariable UUID projectId,
             @PathVariable UUID roleId,
             @PathVariable UUID routeId) {
 
-        RoleRoute permission = grantRouteToRoleUseCase.execute(projectId, roleId, routeId);
+        RoleRoute permission = grantRouteToRoleUseCase.execute(clientId, projectId, roleId, routeId);
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -61,14 +63,15 @@ public class RoleRouteController {
     @Operation(summary = "Revoga o acesso do cargo a uma rota, preservando o registro historico")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Acesso revogado"),
-            @ApiResponse(responseCode = "404", description = "Projeto, cargo, rota ou concessao ativa inexistente")
+            @ApiResponse(responseCode = "404", description = "Projeto (inexistente, excluido ou de outro cliente), cargo, rota ou concessao ativa inexistente")
     })
     public ResponseEntity<Void> revoke(
+            @CurrentClientId UUID clientId,
             @PathVariable UUID projectId,
             @PathVariable UUID roleId,
             @PathVariable UUID routeId) {
 
-        revokeRouteFromRoleUseCase.execute(projectId, roleId, routeId);
+        revokeRouteFromRoleUseCase.execute(clientId, projectId, roleId, routeId);
 
         return ResponseEntity.noContent().build();
     }
@@ -77,14 +80,15 @@ public class RoleRouteController {
     @Operation(summary = "Lista as rotas que o cargo pode acessar; com includeRevoked=true devolve tambem o historico")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Lista devolvida com sucesso"),
-            @ApiResponse(responseCode = "404", description = "Projeto ou cargo inexistente")
+            @ApiResponse(responseCode = "404", description = "Projeto (inexistente, excluido ou de outro cliente) ou cargo inexistente")
     })
     public ResponseEntity<List<RolePermissionResponse>> list(
+            @CurrentClientId UUID clientId,
             @PathVariable UUID projectId,
             @PathVariable UUID roleId,
             @RequestParam(required = false, defaultValue = "false") boolean includeRevoked) {
 
-        List<RoleRoute> permissions = findRolePermissionsUseCase.execute(projectId, roleId, includeRevoked);
+        List<RoleRoute> permissions = findRolePermissionsUseCase.execute(clientId, projectId, roleId, includeRevoked);
 
         return ResponseEntity.ok(permissions.stream().map(rolePermissionResponseMapper::map).toList());
     }

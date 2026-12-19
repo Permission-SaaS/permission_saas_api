@@ -398,7 +398,7 @@ curl -X POST http://localhost:8080/validate-permission \
 
 Servidos por quatro controllers, um por sub-recurso: `ProjectController` (`/projects`), `RoleController` (`/projects/{projectId}/roles`), `RouteController` (`/projects/{projectId}/routes`) e `RoleRouteController` (`/projects/{projectId}/roles/{roleId}/routes`). Todos operam sobre PostgreSQL via `ProjectRepositoryAdapter` (Spring Data JPA) — nas etapas 2-3 o mesmo contrato era servido por um `Map` em memória, sem que a API mudasse.
 
-**Regra de dono.** Desde o bloco 3 da disciplina Full Stack, todo `/projects` exige o access token e só enxerga os projetos do cliente logado, que é o `sub` do token. O projeto de outro cliente responde `404`, com o mesmo corpo de um id que não existe: quem pergunta não descobre nem que o id existe. Os sub-recursos (cargos, rotas, concessões e o import) ainda não conferem o dono; passam a conferir na parte C do mesmo bloco.
+**Regra de dono.** Desde o bloco 3 da disciplina Full Stack, todo `/projects` exige o access token e só enxerga os projetos do cliente logado, que é o `sub` do token. O projeto de outro cliente responde `404`, com o mesmo corpo de um id que não existe: quem pergunta não descobre nem que o id existe. O mesmo vale para os sub-recursos: cargos, rotas, concessões e o import de rotas de um projeto de outro cliente também respondem `404`.
 
 **Exclusão é lógica.** `DELETE` marca `deletedAt`; a partir daí o projeto responde `404` em qualquer leitura, como se não existisse. Não há endpoint para restaurar. Para apagar de vez existe `DELETE /projects/{projectId}/purge`, que remove a linha e, em cascata, seus cargos e rotas.
 
@@ -545,10 +545,11 @@ Adiciona um cargo ao projeto. O cargo nasce **sem nenhuma rota liberada** — qu
 
 **Request** (`AddRoleRequest`): `name` (obrigatório, máx. 80), `description` (máx. 255).
 
-**Response** `201 Created` (`RoleResponse`). **Erros:** `400` em dados inválidos; `404` se o projeto não existir ou estiver excluído; `409 Conflict` se já existir cargo com o mesmo nome — comparação ignora maiúsculas (`RoleAlreadyExistsException`) — ou se o limite `maxRoles` do projeto já tiver sido atingido (`PlanLimitExceededException`).
+**Response** `201 Created` (`RoleResponse`). **Erros:** `400` em dados inválidos; `404` se o projeto não existir, estiver excluído ou for de outro cliente; `409 Conflict` se já existir cargo com o mesmo nome — comparação ignora maiúsculas (`RoleAlreadyExistsException`) — ou se o limite `maxRoles` do projeto já tiver sido atingido (`PlanLimitExceededException`).
 
 ```bash
 curl -X POST http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-000000000000/roles \
+  -H "Authorization: Bearer <accessToken>" \
   -H "Content-Type: application/json" \
   -d '{"name":"ADMIN","description":"Acesso total"}'
 ```
@@ -561,10 +562,11 @@ Adiciona uma rota protegida ao projeto.
 
 **Request** (`AddRouteRequest`): `name` (obrigatório, máx. 80), `path` (obrigatório, precisa começar com `/`, máx. 255), `httpMethod` (obrigatório, um de `GET|POST|PUT|PATCH|DELETE`, ignora maiúsculas), `description` (máx. 255).
 
-**Response** `201 Created` (`RouteResponse`). **Erros:** `400` em dados inválidos; `404` se o projeto não existir ou estiver excluído; `409 Conflict` se já existir a mesma combinação `httpMethod` + `path` (`RouteAlreadyExistsException`).
+**Response** `201 Created` (`RouteResponse`). **Erros:** `400` em dados inválidos; `404` se o projeto não existir, estiver excluído ou for de outro cliente; `409 Conflict` se já existir a mesma combinação `httpMethod` + `path` (`RouteAlreadyExistsException`).
 
 ```bash
 curl -X POST http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-000000000000/routes \
+  -H "Authorization: Bearer <accessToken>" \
   -H "Content-Type: application/json" \
   -d '{"name":"Listar usuários","path":"/users","httpMethod":"GET","description":"Listagem paginada"}'
 ```
@@ -577,10 +579,10 @@ Lista as rotas do projeto, ordenadas por `path`.
 
 **Query param** (opcional): `httpMethod` — filtra por método, ignorando maiúsculas.
 
-**Response** `200 OK` — array de `RouteResponse`. **Erros:** `404` se o projeto não existir ou estiver excluído.
+**Response** `200 OK` — array de `RouteResponse`. **Erros:** `404` se o projeto não existir, estiver excluído ou for de outro cliente.
 
 ```bash
-curl "http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-000000000000/routes?httpMethod=GET"
+curl "http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-000000000000/routes?httpMethod=GET" -H "Authorization: Bearer <accessToken>"
 ```
 
 ### `POST /projects/{projectId}/routes/import`
@@ -619,11 +621,11 @@ Listar pedidos;GET;/orders;Lista os pedidos do cliente
 
 Importar o mesmo arquivo de novo não duplica nada: todas as rotas já existem, e a resposta vem com `imported: 0`. Um arquivo vazio também não é erro: a resposta vem com `read: 0`.
 
-**Erros:** `400` sem o campo `file`; `404` se o projeto não existir ou estiver excluído.
+**Erros:** `400` sem o campo `file`; `404` se o projeto não existir, estiver excluído ou for de outro cliente.
 
 ```bash
 # da raiz do guarda-chuva
-curl -F "file=@docs/postman/rotas-exemplo.csv" \
+curl -F "file=@docs/postman/rotas-exemplo.csv" -H "Authorization: Bearer <accessToken>" \
   http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-000000000000/routes/import
 ```
 
@@ -653,11 +655,11 @@ Sem corpo — os três identificadores estão no caminho.
 
 | Status | Quando |
 |---|---|
-| `404` | o projeto, o cargo ou a rota não existe — ou a rota/cargo pertence a outro projeto |
+| `404` | o projeto, o cargo ou a rota não existe — ou a rota/cargo pertence a outro projeto, ou o projeto a outro cliente |
 | `409` | o cargo já tem uma concessão **ativa** nessa rota |
 
 ```bash
-curl -X POST http://localhost:8080/projects/$PROJ/roles/$ROLE/routes/$ROUTE
+curl -X POST http://localhost:8080/projects/$PROJ/roles/$ROLE/routes/$ROUTE -H "Authorization: Bearer <accessToken>"
 ```
 
 ---
@@ -668,10 +670,10 @@ Revoga o acesso. **Não apaga a linha** — grava `revokedAt`, preservando o reg
 
 Depois de revogar, conceder de novo cria uma **nova** linha; as duas convivem no histórico, e só a última fica ativa.
 
-**Response** `204 No Content`. **Erros:** `404 Not Found` se não houver concessão ativa — inclusive num segundo `DELETE` seguido.
+**Response** `204 No Content`. **Erros:** `404 Not Found` se não houver concessão ativa — inclusive num segundo `DELETE` seguido — ou se o projeto for de outro cliente.
 
 ```bash
-curl -X DELETE http://localhost:8080/projects/$PROJ/roles/$ROLE/routes/$ROUTE -i
+curl -X DELETE http://localhost:8080/projects/$PROJ/roles/$ROLE/routes/$ROUTE -i -H "Authorization: Bearer <accessToken>"
 ```
 
 ---
@@ -684,14 +686,14 @@ Lista as concessões do cargo, da mais recente para a mais antiga.
 |---|---|---|
 | `includeRevoked` | `false` | com `true`, devolve também as concessões já revogadas — é a visão de histórico |
 
-**Response** `200 OK` — lista de `RolePermissionResponse`. **Erros:** `404 Not Found` se o projeto ou o cargo não existir.
+**Response** `200 OK` — lista de `RolePermissionResponse`. **Erros:** `404 Not Found` se o projeto ou o cargo não existir, ou se o projeto for de outro cliente.
 
 ```bash
 # só o que vale agora
-curl "http://localhost:8080/projects/$PROJ/roles/$ROLE/routes"
+curl "http://localhost:8080/projects/$PROJ/roles/$ROLE/routes" -H "Authorization: Bearer <accessToken>"
 
 # histórico completo
-curl "http://localhost:8080/projects/$PROJ/roles/$ROLE/routes?includeRevoked=true"
+curl "http://localhost:8080/projects/$PROJ/roles/$ROLE/routes?includeRevoked=true" -H "Authorization: Bearer <accessToken>"
 ```
 
 ---

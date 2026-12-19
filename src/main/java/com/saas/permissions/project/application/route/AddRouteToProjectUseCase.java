@@ -19,7 +19,7 @@ public class AddRouteToProjectUseCase {
     private final FindProjectByIdUseCase findProjectByIdUseCase;
 
     public Route execute(AddRouteToProjectCommand command) {
-        Project project = findProjectByIdUseCase.execute(command.projectId());
+        Project project = findProjectByIdUseCase.execute(command.clientId(), command.projectId());
 
         Route route = Route.builder()
                 .name(command.name())

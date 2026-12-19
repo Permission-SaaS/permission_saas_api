@@ -19,7 +19,7 @@ public class AddRoleToProjectUseCase {
     private final ProjectRepository projectRepository;
 
     public Role execute(AddRoleToProjectCommand command) {
-        Project project = findProjectByIdUseCase.execute(command.projectId());
+        Project project = findProjectByIdUseCase.execute(command.clientId(), command.projectId());
 
         Role role = Role.builder()
                 .name(command.name())

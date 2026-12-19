@@ -10,8 +10,9 @@ import com.saas.permissions.project.application.role.command.AddRoleToProjectCom
 @Component
 public class AddRoleToProjectMapper {
 
-    public AddRoleToProjectCommand map(UUID projectId, AddRoleRequest request) {
+    public AddRoleToProjectCommand map(UUID clientId, UUID projectId, AddRoleRequest request) {
         return new AddRoleToProjectCommand(
+                clientId,
                 projectId,
                 request.name(),
                 request.description());

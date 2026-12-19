@@ -316,7 +316,7 @@ class ProjectUseCasesTest {
             project.addRoute(Route.builder().name("List accounts").httpMethod("get").path("/accounts").build());
 
             // ACT
-            List<Route> found = findProjectRoutes.execute(project.getId(), "GET");
+            List<Route> found = findProjectRoutes.execute(OWNER, project.getId(), "GET");
 
             // ASSERT
             assertThat(found).extracting(Route::getPath).containsExactly("/accounts", "/users");
@@ -331,7 +331,7 @@ class ProjectUseCasesTest {
             project.addRoute(Route.builder().name("Create user").httpMethod("POST").path("/users").build());
 
             // ACT
-            List<Route> found = findProjectRoutes.execute(project.getId(), null);
+            List<Route> found = findProjectRoutes.execute(OWNER, project.getId(), null);
 
             // ASSERT
             assertThat(found).hasSize(2);

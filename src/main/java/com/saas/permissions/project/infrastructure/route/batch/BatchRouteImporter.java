@@ -46,17 +46,18 @@ public class BatchRouteImporter implements RouteImporter {
     }
 
     @Override
-    public RouteImportResult importRoutes(UUID projectId, InputStream csv) {
+    public RouteImportResult importRoutes(UUID clientId, UUID projectId, InputStream csv) {
         Path csvFile = copyToTemporaryFile(csv);
         try {
-            return run(projectId, csvFile);
+            return run(clientId, projectId, csvFile);
         } finally {
             deleteQuietly(csvFile);
         }
     }
 
-    private RouteImportResult run(UUID projectId, Path csvFile) {
+    private RouteImportResult run(UUID clientId, UUID projectId, Path csvFile) {
         JobParameters parameters = new JobParametersBuilder()
+                .addString("clientId", clientId.toString())
                 .addString("projectId", projectId.toString())
                 .addString("file", csvFile.toAbsolutePath().toString())
                 .addString("delimiter", findDelimiter(csvFile))

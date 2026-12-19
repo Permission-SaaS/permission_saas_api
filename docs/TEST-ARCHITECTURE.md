@@ -506,7 +506,7 @@ controller.
 | `PUT /projects/{id}` | alterar tudo; manter o que não foi enviado; 400 para nome em branco; 409 quando o limite fica abaixo dos cargos; 404 para desconhecido e para excluído |
 | `DELETE /projects/{id}` | 204 e depois 404; 404 na segunda exclusão |
 | `DELETE /projects/{id}/purge` | remove de vez; a segunda vez responde 404; remove também o projeto já excluído logicamente |
-| regra de dono | o `clientId` vem do token, e o do corpo é ignorado; a lista traz só os projetos do cliente; o projeto de outro cliente responde 404 com o mesmo corpo de um id desconhecido; alterar, excluir e o purge do projeto de outro cliente respondem 404 e não mexem nele |
+| regra de dono | o `clientId` vem do token, e o do corpo é ignorado; a lista traz só os projetos do cliente; o projeto de outro cliente responde 404 com o mesmo corpo de um id desconhecido; alterar, excluir e o purge do projeto de outro cliente respondem 404 e não mexem nele; os cargos, as rotas, as concessões e o import de rotas do projeto de outro cliente também respondem 404, e o projeto continua com o mesmo cargo, a mesma rota e a concessão ativa |
 | erros do cliente | 400 para id que não é UUID, 405 para método não suportado, 404 para URL inexistente, 415 para `Content-Type` que não é JSON (antes, os quatro respondiam 500) |
 
 ## A segurança ponta a ponta — `SecurityIT`

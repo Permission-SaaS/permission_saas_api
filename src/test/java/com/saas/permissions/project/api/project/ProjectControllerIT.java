@@ -3,6 +3,7 @@ package com.saas.permissions.project.api.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -403,6 +404,87 @@ class ProjectControllerIT {
             assertThat(mvc.get().with(tokenOf(owner)).uri("/projects/{id}", id))
                     .hasStatusOk()
                     .bodyJson().extractingPath("$.name").isEqualTo(name);
+        }
+
+        @Test
+        @DisplayName("should answer 404 to another client's project in its roles, routes, grants and route import")
+        void shouldHideAnotherClientsProjectInItsSubresources() throws Exception {
+            // ARRANGE: the owner's project with a role, a route and a grant between them
+            String id = createProject(owner, uniqueName("Guarded"), 3);
+            String roleId = createdId(mvc.post().with(tokenOf(owner)).uri("/projects/{id}/roles", id)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"name": "Admin"}
+                            """)
+                    .exchange());
+            String routeId = createdId(mvc.post().with(tokenOf(owner)).uri("/projects/{id}/routes", id)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"name": "List users", "httpMethod": "GET", "path": "/users"}
+                            """)
+                    .exchange());
+            String grant = "/projects/{id}/roles/{roleId}/routes/{routeId}";
+            assertThat(mvc.post().with(tokenOf(owner)).uri(grant, id, roleId, routeId)).hasStatus(HttpStatus.CREATED);
+
+            // ACT + ASSERT
+            assertThat(mvc.post().with(token()).uri("/projects/{id}/roles", id)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"name": "Intruder"}
+                            """))
+                    .hasStatus(HttpStatus.NOT_FOUND);
+            assertThat(mvc.post().with(token()).uri("/projects/{id}/routes", id)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"name": "Backdoor", "httpMethod": "POST", "path": "/backdoor"}
+                            """))
+                    .hasStatus(HttpStatus.NOT_FOUND);
+            assertThat(mvc.get().with(token()).uri("/projects/{id}/routes", id)).hasStatus(HttpStatus.NOT_FOUND);
+            assertThat(mvc.post().with(token()).uri("/projects/{id}/routes/import", id).multipart()
+                    .file("file", csv("Backdoor,POST,/backdoor,Imported")))
+                    .hasStatus(HttpStatus.NOT_FOUND);
+            assertThat(mvc.post().with(token()).uri(grant, id, roleId, routeId)).hasStatus(HttpStatus.NOT_FOUND);
+            assertThat(mvc.delete().with(token()).uri(grant, id, roleId, routeId)).hasStatus(HttpStatus.NOT_FOUND);
+            assertThat(mvc.get().with(token()).uri("/projects/{id}/roles/{roleId}/routes", id, roleId))
+                    .hasStatus(HttpStatus.NOT_FOUND);
+
+            // ...and the owner's project is as it was: one role, one route, the grant still active
+            MvcTestResult project = mvc.get().with(tokenOf(owner)).uri("/projects/{id}", id).exchange();
+            assertThat(project).bodyJson().extractingPath("$.roles[*].name").asArray().containsExactly("Admin");
+            assertThat(project).bodyJson().extractingPath("$.routes[*].path").asArray().containsExactly("/users");
+            assertThat(project).bodyJson().extractingPath("$.roles[0].permissions[*].active").asArray()
+                    .containsExactly(true);
+        }
+
+        @Test
+        @DisplayName("should import a CSV into the logged-in client's own project")
+        void shouldImportRoutesIntoOwnProject() throws Exception {
+            // ARRANGE
+            String id = createProject(uniqueName("Imported"), 3);
+
+            // ACT: the job writes each route through the owner rule, with the client from the token
+            MvcTestResult result = mvc.post().with(token()).uri("/projects/{id}/routes/import", id).multipart()
+                    .file("file", csv("List orders,GET,/orders,All orders", "Create order,post,/orders,"))
+                    .exchange();
+
+            // ASSERT
+            assertThat(result).hasStatusOk();
+            assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("COMPLETED");
+            assertThat(result).bodyJson().extractingPath("$.imported").isEqualTo(2);
+            assertThat(mvc.get().with(token()).uri("/projects/{id}/routes", id))
+                    .hasStatusOk()
+                    .bodyJson().extractingPath("$[*].httpMethod").asArray().containsExactlyInAnyOrder("GET", "POST");
+        }
+
+        /** A route CSV with the header the import skips. */
+        private static byte[] csv(String... lines) {
+            return ("name,httpMethod,path,description\n" + String.join("\n", lines) + "\n")
+                    .getBytes(StandardCharsets.UTF_8);
+        }
+
+        private static String createdId(MvcTestResult result) throws Exception {
+            assertThat(result).hasStatus(HttpStatus.CREATED);
+            return JsonPath.read(result.getResponse().getContentAsString(), "$.id");
         }
     }
 

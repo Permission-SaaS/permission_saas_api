@@ -18,9 +18,10 @@ public class ImportRoutesUseCase {
     private final FindProjectByIdUseCase findProjectByIdUseCase;
     private final RouteImporter routeImporter;
 
-    public RouteImportResult execute(UUID projectId, InputStream csv) {
-        findProjectByIdUseCase.execute(projectId);
+    public RouteImportResult execute(UUID clientId, UUID projectId, InputStream csv) {
+        // Checked before the job starts, so another client's project answers 404 and leaves no job execution behind.
+        findProjectByIdUseCase.execute(clientId, projectId);
 
-        return routeImporter.importRoutes(projectId, csv);
+        return routeImporter.importRoutes(clientId, projectId, csv);
     }
 }

@@ -26,17 +26,4 @@ public class FindProjectByIdUseCase {
                 .filter(project -> project.getDeletedAt() == null)
                 .orElseThrow(() -> new ProjectNotFoundException(projectId));
     }
-
-    /**
-     * Without the owner check. Roles, routes, grants and the route import still call it; part C of block 3 moves them
-     * to {@link #execute(UUID, UUID)} and removes this method.
-     *
-     * @deprecated use {@link #execute(UUID, UUID)}
-     */
-    @Deprecated(forRemoval = true)
-    public Project execute(UUID projectId) {
-        return projectRepository.findById(projectId)
-                .filter(project -> project.getDeletedAt() == null)
-                .orElseThrow(() -> new ProjectNotFoundException(projectId));
-    }
 }

@@ -25,8 +25,8 @@ import com.saas.permissions.project.application.route.command.AddRouteToProjectC
  *        uma linha por vez   normaliza ou descarta   grava de 10 em 10
  * </pre>
  *
- * Quem dispara é o {@link BatchRouteImporter}, com os parâmetros {@code projectId},
- * {@code file}, {@code delimiter} e {@code encoding}.
+ * Quem dispara é o {@link BatchRouteImporter}, com os parâmetros {@code clientId},
+ * {@code projectId}, {@code file}, {@code delimiter} e {@code encoding}.
  */
 @Configuration
 public class ImportRoutesJobConfig {
