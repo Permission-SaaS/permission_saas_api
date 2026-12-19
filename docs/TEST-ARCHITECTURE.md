@@ -78,6 +78,7 @@ src/test/java/com/saas/permissions/
 │       └── ValidatePermissionUseCaseTest.java
 │
 ├── TestcontainersConfiguration.java          ← o PostgreSQL dos testes de integração (existe)
+├── SecurityIT.java                            ← a segurança ponta a ponta, com login e token assinado (existe)
 └── PermissionSaasApplicationIT.java           ← smoke test geral: o contexto sobe (já existe)
 ```
 
@@ -507,6 +508,29 @@ controller.
 | `DELETE /projects/{id}/purge` | remove de vez; a segunda vez responde 404; remove também o projeto já excluído logicamente |
 | regra de dono | o `clientId` vem do token, e o do corpo é ignorado; a lista traz só os projetos do cliente; o projeto de outro cliente responde 404 com o mesmo corpo de um id desconhecido; alterar, excluir e o purge do projeto de outro cliente respondem 404 e não mexem nele |
 | erros do cliente | 400 para id que não é UUID, 405 para método não suportado, 404 para URL inexistente, 415 para `Content-Type` que não é JSON (antes, os quatro respondiam 500) |
+
+## A segurança ponta a ponta — `SecurityIT`
+
+O `jwt()` do `ProjectControllerIT` põe o token direto no contexto de segurança, então a assinatura nunca é
+conferida ali. O `SecurityIT` (na raiz, porque atravessa três módulos: o login do `identity`, a cadeia de filtros
+do `shared` e a regra de dono do `project`) faz o caminho de verdade: cadastra os clientes por
+`POST /clients/register`, entra por `POST /auth/login` e manda o access token no cabeçalho `Authorization`, que o
+filtro do resource server confere com o `JwtDecoder` real.
+
+Cada teste mira um projeto do cliente A, que o próprio A lê com o seu token (o controle, no `@BeforeEach`), e
+tenta entrar de outro jeito:
+
+| Tentativa | Resposta |
+|---|---|
+| sem token | 401, `WWW-Authenticate: Bearer` e a mensagem `Authentication required` |
+| o token do cliente B com o `sub` trocado pelo id de A, mantendo a assinatura | 401, `error="invalid_token"` no `WWW-Authenticate` e a mensagem `Invalid or expired token` |
+| o token legítimo do cliente B | 404, com o mesmo corpo de um id desconhecido |
+
+O token adulterado é o ataque de quem consegue ler um JWT (o payload é só Base64, não é cifrado) mas não sabe o
+segredo. Para conferir que o 401 vem da assinatura, e não de um payload mal montado, o mesmo token forjado foi
+reassinado com o segredo dos testes num teste descartável e respondeu 200: sem o segredo, a fraude não passa;
+com ele, passa. Por isso o perfil `prod` lê o segredo só da variável `JWT_SECRET`, sem valor padrão; os
+segredos de `dev` e de `test` que estão no repositório servem apenas para a máquina local e para os testes.
 
 ## Tipo 5 — Teste da Chain of Responsibility (módulo permission)
 
