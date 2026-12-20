@@ -470,8 +470,8 @@ src/main/java/com/saas/permissions/
 │   │                      # ApiKeyValidationHandler, TokenValidationHandler,
 │   │                      # RoleRouteValidationHandler (ConcreteHandlers),
 │   │                      # ApiKeyValidator, ProjectOwnership e RouteAccessChecker (portas),
-│   │                      # dto/PermissionCheckRequest.java, dto/PermissionCheckResult.java,
-│   │                      # dto/DenialReason.java (enum dos motivos de negativa, contrato do endpoint)
+│   │                      # DenialReason.java (enum dos motivos de negativa, contrato do endpoint),
+│   │                      # dto/PermissionCheckRequest.java, dto/PermissionCheckResult.java
 │   │   └── event/         # PermissionValidatedEvent.java + package-info @NamedInterface("events")
 │   ├── application/       # ValidatePermissionUseCase.java
 │   ├── infrastructure/    # BillingApiKeyValidator.java (implementa ApiKeyValidator chamando

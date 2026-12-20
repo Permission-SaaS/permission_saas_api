@@ -1,5 +1,7 @@
 package com.saas.permissions.permission.domain.dto;
 
+import com.saas.permissions.permission.domain.DenialReason;
+
 public record PermissionCheckResult(boolean granted, String reason) {
 
     public static PermissionCheckResult allow() {

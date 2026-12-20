@@ -4,8 +4,8 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
+import com.saas.permissions.permission.domain.DenialReason;
 import com.saas.permissions.permission.domain.RouteAccessChecker;
-import com.saas.permissions.permission.domain.dto.DenialReason;
 import com.saas.permissions.permission.domain.dto.PermissionCheckResult;
 import com.saas.permissions.project.application.project.CheckRouteAccessUseCase;
 import com.saas.permissions.project.application.project.RouteAccessResult;

@@ -347,7 +347,7 @@ Valida se uma ApiKey pode acessar uma rota (`httpMethod` + `route`) de um projet
 
 **Erros:** `400 Bad Request` quando algum campo acima falha na validação. Note que uma negativa de permissão **não** é erro: devolve `200` com `granted: false`.
 
-**Motivos de negativa possíveis**, na ordem em que a chain os produz (no código, o enum `permission/domain/dto/DenialReason`; o texto abaixo é o contrato):
+**Motivos de negativa possíveis**, na ordem em que a chain os produz (no código, o enum `permission/domain/DenialReason`; o texto abaixo é o contrato):
 
 | `reason` | Handler | Significado |
 |---|---|---|

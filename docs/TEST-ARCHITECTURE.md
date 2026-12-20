@@ -587,7 +587,7 @@ o plano, a assinatura, que devolve a chave, e o projeto, com um cargo, uma rota 
 projeto do primeiro.
 
 **Os motivos de negativa.** O código de produção e os testes de unidade usam o enum `DenialReason`
-(`permission/domain/dto`): o `PermissionCheckResult.deny` só aceita um valor dele, e o
+(`permission/domain`): o `PermissionCheckResult.deny` só aceita um valor dele, e o
 `project not found or inactive` sai de dois handlers com o mesmo texto, senão a resposta voltaria a distinguir o
 projeto de outro cliente de um que não existe. O `PermissionControllerIT` compara o texto literal de propósito:
 o motivo é contrato público (a tabela do `API.md`), e mudá-lo tem de quebrar um teste.

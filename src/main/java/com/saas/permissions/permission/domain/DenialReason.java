@@ -1,8 +1,8 @@
-package com.saas.permissions.permission.domain.dto;
+package com.saas.permissions.permission.domain;
 
 /**
  * Why a permission check was denied, in the order the chain checks. A closed list on purpose:
- * {@link PermissionCheckResult#deny} takes only one of these, so no handler can deny with a text of its own. The
+ * {@link com.saas.permissions.permission.domain.dto.PermissionCheckResult#deny} takes only one of these, so no handler can deny with a text of its own. The
  * {@link #text()} is part of the public contract of {@code POST /validate-permission} (docs/API.md), so the
  * integration test compares the literal text: changing one here must break it.
  */
@@ -11,8 +11,8 @@ public enum DenialReason {
     INVALID_API_KEY("invalid or inactive api key"),
 
     /**
-     * Given by two handlers: {@code ApiKeyValidationHandler} for another client's project and
-     * {@code RoleRouteValidationHandler} for a missing or inactive one. One text for both, so the answer never
+     * Given by two handlers: {@link ApiKeyValidationHandler} for another client's project and
+     * {@link RoleRouteValidationHandler} for a missing or inactive one. One text for both, so the answer never
      * confirms that another client's project exists.
      */
     PROJECT_NOT_FOUND("project not found or inactive"),

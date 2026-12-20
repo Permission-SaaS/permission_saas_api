@@ -5,7 +5,6 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
-import com.saas.permissions.permission.domain.dto.DenialReason;
 import com.saas.permissions.permission.domain.dto.PermissionCheckRequest;
 import com.saas.permissions.permission.domain.dto.PermissionCheckResult;
 

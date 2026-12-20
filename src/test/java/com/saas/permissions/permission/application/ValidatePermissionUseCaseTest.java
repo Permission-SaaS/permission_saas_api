@@ -13,9 +13,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.saas.permissions.permission.domain.ApiKeyValidationHandler;
+import com.saas.permissions.permission.domain.DenialReason;
 import com.saas.permissions.permission.domain.RoleRouteValidationHandler;
 import com.saas.permissions.permission.domain.TokenValidationHandler;
-import com.saas.permissions.permission.domain.dto.DenialReason;
 import com.saas.permissions.permission.domain.dto.PermissionCheckRequest;
 import com.saas.permissions.permission.domain.dto.PermissionCheckResult;
 import com.saas.permissions.permission.domain.event.PermissionValidatedEvent;
