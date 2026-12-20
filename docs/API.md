@@ -22,12 +22,14 @@ Todo erro (em qualquer endpoint) é tratado por `shared/api/GlobalExceptionHandl
 | Recurso não encontrado por id — categoria `ResourceNotFoundException`, lançada como `ClientNotFoundException`/`PlanNotFoundException` | `404 Not Found` |
 | Regra de negócio violada — categoria `BusinessRuleException`, lançada como `EmailAlreadyInUseException`/`PaymentDeclinedException`/`ActiveSubscriptionExistsException` | `409 Conflict` |
 | Falha de validação `@Valid` no request DTO, corpo malformado ou valor que não converte (um id que não é UUID) | `400 Bad Request` |
+| Dado que quebra uma regra do domínio — categoria `InvalidDataException`, lançada como `InvalidProjectDataException`/`InvalidRouteDataException`/`InvalidProjectFileException` | `400 Bad Request` |
 | Access token ausente, adulterado ou vencido — escrito pelo `SecurityErrorHandler`, antes de chegar a um controller | `401 Unauthorized` |
 | Refresh token recusado, ou e-mail ou senha errados no login — categoria `AuthenticationFailedException` | `401 Unauthorized` |
 | Conta bloqueada por tentativas erradas de login — categoria `ResourceLockedException` | `423 Locked` |
 | URL inexistente | `404 Not Found` |
 | Método HTTP não suportado no endpoint | `405 Method Not Allowed` |
 | `Content-Type` não aceito (ex.: `text/plain` onde se espera JSON) | `415 Unsupported Media Type` |
+| Import de projeto sem `Content-Length` ou acima do limite de tamanho | `411 Length Required` / `413 Content Too Large` |
 | Qualquer erro não mapeado | `500 Internal Server Error` |
 
 Ver `docs/ARCHITECTURE.md` → "Tratamento de exceções" para detalhes de implementação.
@@ -515,6 +517,78 @@ curl -X DELETE http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-0000000000
 
 ---
 
+### `GET /projects/{projectId}/export`
+
+Baixa o projeto inteiro num arquivo JSON: os dados do projeto, as rotas, os cargos e, em cada cargo, as rotas que ele pode chamar (as concessões **ativas**; uma revogada é histórico e fica de fora). Feito na disciplina Full Stack (bloco 5), para os itens 9–12 da rubrica.
+
+**Response** `200 OK` (`ProjectFile`), com `Content-Disposition: attachment; filename="<nome-do-projeto>.json"` (sem acentos, em minúsculas, com `-` entre as palavras):
+
+```json
+{
+  "format": "permission-saas/project",
+  "version": 1,
+  "exportedAt": "2026-12-21T09:00:00-03:00",
+  "name": "Loja virtual",
+  "description": "API da loja",
+  "maxRoles": 5,
+  "routes": [
+    { "name": "Listar pedidos", "httpMethod": "GET", "path": "/orders", "description": null },
+    { "name": "Criar pedido", "httpMethod": "POST", "path": "/orders", "description": null }
+  ],
+  "roles": [
+    {
+      "name": "Atendente",
+      "description": null,
+      "grants": [ { "httpMethod": "GET", "path": "/orders" } ]
+    }
+  ]
+}
+```
+
+O arquivo **não leva ids nem o dono**: o import sempre cria tudo novo, para o cliente do token, e uma concessão aponta a rota pelo método e pelo `path`, que são únicos no projeto. As rotas saem ordenadas por `path` e método, e os cargos por nome, então dois exports do mesmo projeto só diferem no `exportedAt`. `format` e `version` identificam o arquivo; a versão sobe quando o formato mudar de um jeito que um import antigo não leia.
+
+**Erros:** `401` sem token ou com token adulterado ou vencido; `404 Not Found` se o projeto não existir, estiver excluído ou for de outro cliente, pela mesma regra de dono das outras leituras.
+
+```bash
+curl -OJ http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-000000000000/export -H "Authorization: Bearer <accessToken>"
+```
+
+---
+
+### `POST /projects/import`
+
+Cria um projeto **novo** do cliente logado a partir de um arquivo do export. Nada do que já existe muda: o arquivo não tem ids, e um `clientId` no arquivo é ignorado.
+
+**Request:** o `ProjectFile` acima, como `application/json`. Validações:
+
+- `format` igual a `permission-saas/project` e `version` igual a `1`;
+- projeto: `name` obrigatório, máx. 120; `description` máx. 500; `maxRoles` obrigatório, mínimo 1;
+- `routes`: obrigatória, até 500; cada rota com `name` (obrigatório, máx. 80), `httpMethod` (um dos cinco), `path` (obrigatório, máx. 255) e `description` (máx. 255);
+- `roles`: obrigatória, até 100; cada cargo com `name` (obrigatório, máx. 80), `description` (máx. 255) e `grants` (obrigatória, até 500), e cada concessão com `httpMethod` e `path`.
+
+O `ImportProjectUseCase` monta o projeto pelos métodos do próprio agregado (`addRoute`, `addRole`, `grantRouteToRole`), então o arquivo passa pelas mesmas regras das telas: as rotas são normalizadas como no `POST /projects/{projectId}/routes`, e o projeto não pode ter rota nem cargo repetido, nem mais cargos que o `maxRoles`. Uma concessão precisa apontar uma rota do próprio arquivo. O projeto inteiro só é gravado no fim, então um arquivo recusado não deixa nada para trás.
+
+**Limite de tamanho:** o corpo pode ter até 1 MB (`app.project-import.max-size`). Um interceptor (`ImportSizeLimitInterceptor`) olha o `Content-Length` antes de o Spring ler o corpo e recusa o arquivo maior sem ler nada dele. Um corpo sem `Content-Length` (enviado em pedaços) também é recusado, porque o tamanho dele só se sabe depois de ler tudo; navegador, Postman e curl sempre mandam o cabeçalho. Um projeto exportado tem poucos KB.
+
+**Response** `201 Created` (`ProjectResponse`) + header `Location: /projects/{id}`. **Erros:**
+
+| Situação | Status |
+|---|---|
+| Sem token, ou token adulterado ou vencido (antes de olhar o arquivo) | `401` |
+| JSON malformado, fora do formato ou com campo inválido (a mensagem diz qual, ex.: `routes[0].path: must not be blank`) | `400` |
+| Arquivo que quebra uma regra do projeto: rota ou cargo repetido, mais cargos que o `maxRoles`, concessão para uma rota que não está no arquivo (`InvalidProjectFileException`) | `400` |
+| Corpo sem `Content-Length` | `411` |
+| Corpo acima de 1 MB | `413` |
+
+```bash
+curl -X POST http://localhost:8080/projects/import \
+  -H "Authorization: Bearer <accessToken>" \
+  -H "Content-Type: application/json" \
+  --data-binary @loja-virtual.json
+```
+
+---
+
 ### `POST /projects/{projectId}/roles`
 
 Adiciona um cargo ao projeto. O cargo nasce **sem nenhuma rota liberada** — quem libera é `POST /projects/{projectId}/roles/{roleId}/routes/{routeId}`.
@@ -540,7 +614,9 @@ Adiciona uma rota protegida ao projeto.
 
 **Request** (`AddRouteRequest`): `name` (obrigatório, máx. 80), `path` (obrigatório, precisa começar com `/`, máx. 255), `httpMethod` (obrigatório, um de `GET|POST|PUT|PATCH|DELETE`, ignora maiúsculas), `description` (máx. 255).
 
-**Response** `201 Created` (`RouteResponse`). **Erros:** `400` em dados inválidos; `404` se o projeto não existir, estiver excluído ou for de outro cliente; `409 Conflict` se já existir a mesma combinação `httpMethod` + `path` (`RouteAlreadyExistsException`).
+A rota é criada pelo `Route.create`, com as mesmas regras do import de CSV e do import de projeto: espaços nas pontas saem, o método vai para maiúsculas e o `path` perde a `/` final. Duas rotas com o mesmo método e o mesmo `path`, ignorando maiúsculas e a `/` final, são a mesma rota: `/orders/` e `/Orders` batem com `/orders`, aqui e na validação de permissão.
+
+**Response** `201 Created` (`RouteResponse`). **Erros:** `400` em dados inválidos; `404` se o projeto não existir, estiver excluído ou for de outro cliente; `409 Conflict` se já existir a mesma rota (`RouteAlreadyExistsException`).
 
 ```bash
 curl -X POST http://localhost:8080/projects/0d2b1f9c-0000-0000-0000-000000000000/routes \
@@ -587,8 +663,8 @@ Listar pedidos;GET;/orders;Lista os pedidos do cliente
 
 **Tratamento de cada linha** (`RouteImportProcessor`):
 
-- espaços nas pontas são removidos, o método vai para maiúsculas, o `path` ganha a `/` inicial se faltar e perde a `/` final;
-- a linha é **descartada** se o `name` ou o `path` estiverem vazios, se o método não for `GET`, `POST`, `PUT`, `PATCH` ou `DELETE`, ou se a rota (método + `path`) já existir no projeto ou já tiver aparecido antes no arquivo;
+- cada linha passa pelo `Route.create`, o mesmo do `POST /projects/{projectId}/routes`: espaços nas pontas são removidos, o método vai para maiúsculas, o `path` ganha a `/` inicial se faltar e perde a `/` final;
+- a linha é **descartada** se o `name` ou o `path` estiverem vazios, se o método não for `GET`, `POST`, `PUT`, `PATCH` ou `DELETE`, se um campo passar do tamanho da coluna (`name` até 80, `path` e `description` até 255), ou se a rota (método + `path`) já existir no projeto ou já tiver aparecido antes no arquivo. Até a Full Stack, um nome longo demais derrubava o lote inteiro no commit, e as linhas seguintes nem eram lidas;
 - uma linha com o número errado de colunas é **pulada**, até 10 por importação; acima disso, a importação falha. Uma linha em branco também conta como pulada.
 
 **Response** `200 OK` — `RouteImportResponse`. `discarded` soma as linhas descartadas e as puladas:

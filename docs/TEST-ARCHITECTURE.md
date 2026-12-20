@@ -66,18 +66,25 @@ src/test/java/com/saas/permissions/
 │       └── SubscriptionControllerIT.java      ← a assinatura do cliente do token (existe)
 │
 ├── project/
+│   ├── domain/
+│   │   ├── project/ProjectTest.java           ← as regras do agregado, inclusive as buscas do A27 (existe)
+│   │   └── route/RouteTest.java               ← a criação da rota (A10, A11) e a comparação (existe)
 │   ├── application/project/
 │   │   ├── FakeProjectRepository.java         ← o repositório em memória dos testes do pacote (existe)
 │   │   ├── ProjectUseCasesTest.java           ← os casos de uso do projeto e a regra de dono (existe)
 │   │   └── PermissionCheckUseCasesTest.java   ← o que o permission pergunta ao project (existe)
 │   └── api/project/
-│       └── ProjectControllerIT.java           ← o CRUD por HTTP, com MockMvc e PostgreSQL (existe)
+│       ├── ProjectControllerIT.java           ← o CRUD por HTTP, com MockMvc e PostgreSQL (existe)
+│       └── ProjectFileIT.java                 ← o export e o import do projeto em JSON (existe)
 │
 ├── permission/
 │   ├── application/
 │   │   └── ValidatePermissionUseCaseTest.java ← a chain inteira, com os handlers reais (existe)
 │   └── api/
 │       └── PermissionControllerIT.java        ← POST /validate-permission ponta a ponta (existe)
+│
+├── shared/domain/
+│   └── HttpMethodTest.java                    ← o PATTERN dos requests igual aos valores do enum (existe)
 │
 ├── shared/infrastructure/
 │   ├── CorsConfigIT.java                      ← o CORS pela cadeia de segurança real (existe)
@@ -514,6 +521,23 @@ controller.
 | `DELETE /projects/{id}/purge` | remove de vez; a segunda vez responde 404; remove também o projeto já excluído logicamente |
 | regra de dono | o `clientId` vem do token, e o do corpo é ignorado; a lista traz só os projetos do cliente; o projeto de outro cliente responde 404 com o mesmo corpo de um id desconhecido; alterar, excluir e o purge do projeto de outro cliente respondem 404 e não mexem nele; os cargos, as rotas, as concessões e o import de rotas do projeto de outro cliente também respondem 404, e o projeto continua com o mesmo cargo, a mesma rota e a concessão ativa |
 | erros do cliente | 400 para id que não é UUID, 405 para método não suportado, 404 para URL inexistente, 415 para `Content-Type` que não é JSON (antes, os quatro respondiam 500) |
+| import de rotas (CSV) | o import no próprio projeto; o `path` normalizado, a linha repetida depois de normalizada e a linha com um nome maior que a coluna descartadas, com o job `COMPLETED` (antes do A11, o nome longo derrubava o passo inteiro) |
+
+## O export e o import do projeto — `ProjectFileIT`
+
+O `ProjectFileIT` (`project/api/project`, bloco 5 da Full Stack) usa o mesmo `jwt()` do `ProjectControllerIT`. Um
+projeto de exemplo tem duas rotas e dois cargos; o Admin pode chamar as duas, e o Viewer recebeu as duas e depois
+teve uma revogada.
+
+| Grupo | O que cobre |
+|---|---|
+| export | o arquivo com o `Content-Disposition` de anexo e o nome sem acentos; o formato e a versão; as rotas e os cargos em ordem; só as concessões ativas (a revogada do Viewer fica de fora); nenhum id nem `clientId`; 404 para o projeto de outro cliente e para um excluído |
+| ida e volta | importar o que foi exportado cria um projeto novo, do cliente do token, e o export dele é o mesmo arquivo, a não ser pelo `exportedAt` |
+| dono | um `clientId` no arquivo é ignorado: o projeto é do cliente do token |
+| normalização | a rota `orders/` vira `/orders`, e a concessão que aponta `/Orders` a encontra |
+| arquivo inválido | 400 para outro `format`, outra `version`, falta do nome e das rotas, nome maior que a coluna e método que não é um dos cinco (a mensagem diz o campo, como `routes[0].name`) |
+| regra do projeto | 400 para rota repetida depois de normalizada, cargos acima do `maxRoles` e concessão para uma rota que não está no arquivo; neste último, nem o projeto foi gravado |
+| tamanho | 413 para um corpo acima de 1 MB, que nem chega a ser lido (um JSON fora do formato responderia 400 se fosse); 411 sem `Content-Length` |
 
 ## A assinatura e os clientes — `SubscriptionControllerIT` e `ClientControllerIT`
 
@@ -547,6 +571,8 @@ tenta entrar de outro jeito:
 | sem token | 401, `WWW-Authenticate: Bearer` e a mensagem `Authentication required` |
 | o token do cliente B com o `sub` trocado pelo id de A, mantendo a assinatura | 401, `error="invalid_token"` no `WWW-Authenticate` e a mensagem `Invalid or expired token` |
 | o token legítimo do cliente B | 404, com o mesmo corpo de um id desconhecido |
+| o export do projeto de A (bloco 5) | 200 para A; 401 sem token e com o token adulterado; 404 com o token de B |
+| o import sem token, com um corpo de 2 MB | 401: a segurança responde antes de o limite de tamanho olhar o arquivo |
 
 O token adulterado é o ataque de quem consegue ler um JWT (o payload é só Base64, não é cifrado) mas não sabe o
 segredo. Para conferir que o 401 vem da assinatura, e não de um payload mal montado, o mesmo token forjado foi

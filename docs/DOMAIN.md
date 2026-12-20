@@ -181,7 +181,9 @@ Projeto de um cliente. Agrega os cargos (`Role`) e as rotas protegidas (`Route`)
 
 **Invariante:** dois cargos do mesmo projeto não podem ter o mesmo `name`, comparação **case-insensitive** (`Admin` e `admin` são o mesmo cargo) — aplicado em `Project.addRole()`, lança `RoleAlreadyExistsException` (409).
 
-**Invariante:** duas rotas do mesmo projeto não podem ter a mesma combinação `path` + `httpMethod`, comparação **case-insensitive** — aplicado em `Project.addRoute()`, lança `RouteAlreadyExistsException` (409). A chave é a combinação, não o `path` sozinho: `GET /users` e `POST /users` são rotas distintas e legítimas.
+**Invariante:** duas rotas do mesmo projeto não podem ter a mesma combinação `path` + `httpMethod`, comparação **case-insensitive** e com o `path` normalizado (ver `Route`) — aplicado em `Project.addRoute()`, lança `RouteAlreadyExistsException` (409). A chave é a combinação, não o `path` sozinho: `GET /users` e `POST /users` são rotas distintas e legítimas.
+
+**Buscas no agregado** (achado A27 da Full Stack, bloco 5). Cada regra de busca mora num lugar só, no próprio `Project`: `findRoute(method, path)` acha a rota pela chave da `Route`, `findRoleByName(name)` acha o cargo pelo nome sem diferenciar maiúsculas, e `isDeleted()` diz se o projeto foi excluído. O `addRoute`, o `addRole`, o `CheckRouteAccessUseCase`, o `FindProjectByIdUseCase`, o `CheckProjectOwnerUseCase` e o import de projeto usam esses métodos, em vez de repetir cada um a sua comparação.
 
 **Desativação ≠ exclusão.** São operações independentes, com campos próprios:
 
@@ -223,12 +225,18 @@ Rota protegida de um projeto.
 | `id` | UUID | PK |
 | `projectId` | UUID | FK → `Project` |
 | `name`, `description` | String | — |
-| `path` | String | caminho protegido |
-| `httpMethod` | String | — |
+| `path` | String | caminho protegido, normalizado: com `/` no começo e sem `/` no fim |
+| `httpMethod` | `HttpMethod` | enum de `shared/domain`: `GET`, `POST`, `PUT`, `PATCH` ou `DELETE`. É a única lista dos métodos aceitos: a validação dos requests usa o `HttpMethod.PATTERN`, e o resto do código, o `HttpMethod.parse` |
 | `isActive` | boolean | — |
 | `createdAt`, `updatedAt` | timestamp | — |
 
-**Importação em lote** (`POST /projects/{projectId}/routes/import`, desde a disciplina de microsserviços). Uma rota vinda do CSV passa pelas mesmas regras de uma rota criada pela API, porque é gravada pelo mesmo `AddRouteToProjectUseCase` e pelo mesmo `Project.addRoute`. Antes disso, a importação normaliza a linha (método em maiúsculas, `path` com `/` inicial e sem `/` final) e descarta a rota que o agregado recusaria, como duplicada: a mesma rota (método + `path`, sem diferenciar maiúsculas) já existente no projeto, ou repetida no próprio arquivo. Assim uma linha repetida não derruba o lote inteiro.
+**Criação** (achados A10 e A11 da Full Stack, bloco 5). Toda rota nova nasce pelo `Route.create(name, httpMethod, path, description)`, seja pela API, pelo import de CSV ou pelo import de projeto: espaços nas pontas saem, o método vira `HttpMethod` (em qualquer caixa), o `path` é normalizado (`orders/{id}/` vira `/orders/{id}`) e cada campo precisa caber na coluna (`name` até 80, `path` e `description` até 255). O que quebra uma regra lança `InvalidRouteDataException` (400), com o nome do campo. Antes, só o import de CSV normalizava o `path`, e `/orders/` cadastrado pela API e `orders` vindo do CSV viravam duas rotas.
+
+**Chave e comparação.** `key()` é o que faz uma rota única no projeto: o método e o `path` normalizado, em minúsculas, como o índice único `uq_routes_project_method_path`. `matches(method, path)` compara por ela, então `GET /Orders/` bate com `GET /orders`, também na validação de permissão.
+
+**Importação em lote** (`POST /projects/{projectId}/routes/import`, desde a disciplina de microsserviços). Cada linha do CSV passa pelo `Route.create` e é gravada pelo mesmo `AddRouteToProjectUseCase`. A importação descarta a linha que o agregado recusaria, em vez de deixar o lote falhar: um campo inválido ou longo demais, ou a mesma rota (pela `key()`) já existente no projeto ou repetida no próprio arquivo. Assim uma linha ruim não derruba o lote inteiro.
+
+**Exportação e importação do projeto** (bloco 5 da Full Stack). O export (`GET /projects/{id}/export`) escreve o projeto num JSON sem ids e sem dono, em que cada concessão ativa aponta a rota pela chave. O import (`POST /projects/import`) cria um projeto novo do cliente do token pelo `ImportProjectUseCase`, que monta o agregado pelos mesmos `addRoute`, `addRole` e `grantRouteToRole` das telas, e só grava no fim. Uma regra quebrada pelo arquivo (rota ou cargo repetido, cargos acima do `maxRoles`, concessão para uma rota que não está no arquivo) vira `InvalidProjectFileException` (400): no import o projeto é novo, então o erro é do arquivo, e não um conflito com o que existe. O formato está no `docs/API.md`.
 
 ---
 
