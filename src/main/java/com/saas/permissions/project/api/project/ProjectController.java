@@ -4,6 +4,8 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,16 +17,19 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.saas.permissions.project.api.project.dto.CreateProjectRequest;
+import com.saas.permissions.project.api.project.dto.ProjectFile;
 import com.saas.permissions.project.api.project.dto.ProjectResponse;
 import com.saas.permissions.project.api.project.dto.SearchProjectsRequest;
 import com.saas.permissions.project.api.project.dto.UpdateProjectRequest;
 import com.saas.permissions.project.api.project.mapper.CreateProjectMapper;
+import com.saas.permissions.project.api.project.mapper.ProjectFileMapper;
 import com.saas.permissions.project.api.project.mapper.ProjectResponseMapper;
 import com.saas.permissions.project.api.project.mapper.SearchProjectsMapper;
 import com.saas.permissions.project.api.project.mapper.UpdateProjectMapper;
 import com.saas.permissions.project.application.project.CreateProjectUseCase;
 import com.saas.permissions.project.application.project.DeleteProjectUseCase;
 import com.saas.permissions.project.application.project.FindProjectByIdUseCase;
+import com.saas.permissions.project.application.project.ImportProjectUseCase;
 import com.saas.permissions.project.application.project.PurgeProjectUseCase;
 import com.saas.permissions.project.application.project.SearchProjectsUseCase;
 import com.saas.permissions.project.application.project.UpdateProjectUseCase;
@@ -55,11 +60,13 @@ public class ProjectController {
     private final PurgeProjectUseCase purgeProjectUseCase;
     private final FindProjectByIdUseCase findProjectByIdUseCase;
     private final SearchProjectsUseCase searchProjectsUseCase;
+    private final ImportProjectUseCase importProjectUseCase;
 
     private final CreateProjectMapper createProjectMapper;
     private final UpdateProjectMapper updateProjectMapper;
     private final SearchProjectsMapper searchProjectsMapper;
     private final ProjectResponseMapper projectResponseMapper;
+    private final ProjectFileMapper projectFileMapper;
 
     @GetMapping
     @Operation(summary = "Lista os projetos do cliente logado, com filtro opcional por nome e por situação")
@@ -96,6 +103,51 @@ public class ProjectController {
             @RequestBody @Valid CreateProjectRequest request) {
 
         Project project = createProjectUseCase.execute(createProjectMapper.map(clientId, request));
+
+        return ResponseEntity
+                .created(URI.create("/projects/" + project.getId()))
+                .body(projectResponseMapper.map(project));
+    }
+
+    /**
+     * The project as a file to download ({@code Content-Disposition: attachment}). It goes through the owner rule like
+     * any other read: another client's project, or a deleted one, answers 404.
+     */
+    @GetMapping("/{projectId}/export")
+    @Operation(summary = "Exporta o projeto em JSON, com cargos, rotas e concessões ativas")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Arquivo do projeto"),
+            @ApiResponse(responseCode = "404", description = "Projeto inexistente, excluído ou de outro cliente")
+    })
+    public ResponseEntity<ProjectFile> exportProject(@CurrentClientId UUID clientId, @PathVariable UUID projectId) {
+        Project project = findProjectByIdUseCase.execute(clientId, projectId);
+
+        ContentDisposition attachment = ContentDisposition.attachment()
+                .filename(projectFileMapper.fileNameOf(project))
+                .build();
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, attachment.toString())
+                .body(projectFileMapper.toFile(project));
+    }
+
+    /**
+     * Creates a new project of the logged-in client from an exported file. {@code ProjectImportConfig} refuses a body
+     * over the size limit before it gets here.
+     */
+    @PostMapping("/import")
+    @Operation(summary = "Cria um projeto novo a partir de um JSON exportado")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Projeto criado a partir do arquivo"),
+            @ApiResponse(responseCode = "400", description = "Arquivo fora do formato ou com uma regra quebrada"),
+            @ApiResponse(responseCode = "411", description = "Corpo sem Content-Length"),
+            @ApiResponse(responseCode = "413", description = "Arquivo acima do limite de tamanho")
+    })
+    public ResponseEntity<ProjectResponse> importProject(
+            @CurrentClientId UUID clientId,
+            @RequestBody @Valid ProjectFile file) {
+
+        Project project = importProjectUseCase.execute(projectFileMapper.toCommand(clientId, file));
 
         return ResponseEntity
                 .created(URI.create("/projects/" + project.getId()))

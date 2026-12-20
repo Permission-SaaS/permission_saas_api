@@ -9,6 +9,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.saas.permissions.shared.api.dto.ErrorResponse;
 import com.saas.permissions.shared.domain.exception.AuthenticationFailedException;
@@ -66,6 +67,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleServiceUnavailable(ServiceUnavailableException ex) {
         log.warn("{}: {}", ex.getMessage(), String.valueOf(ex.getCause()));
         return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+    }
+
+    /** A status the code chose itself, like the size limit of the project import (411 and 413), with its reason. */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> handleResponseStatus(ResponseStatusException ex) {
+        HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
+
+        return build(status, ex.getReason() != null ? ex.getReason() : status.getReasonPhrase());
     }
 
     /** Um valor no caminho ou na query que não converte para o tipo esperado, como um id que não é UUID. */

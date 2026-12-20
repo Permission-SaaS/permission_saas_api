@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -146,5 +147,39 @@ class SecurityIT {
 
         assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
         assertThat(result).bodyJson().extractingPath("$.message").isEqualTo("Project not found: " + projectOfA);
+    }
+
+    @Nested
+    @DisplayName("project export and import")
+    class ExportAndImport {
+
+        private MvcTestResult export(String accessToken) {
+            return mvc.get().uri("/projects/{id}/export", projectOfA)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                    .exchange();
+        }
+
+        @Test
+        @DisplayName("should export only to the owner: 401 without a token or with a tampered one, 404 to client B")
+        void shouldExportOnlyToTheOwner() throws Exception {
+            SignedInClient clientB = signUpAndSignIn("Client B");
+
+            assertThat(export(clientA.accessToken())).hasStatusOk();
+
+            assertThat(mvc.get().uri("/projects/{id}/export", projectOfA)).hasStatus(HttpStatus.UNAUTHORIZED);
+            assertThat(export(withSubject(clientB.accessToken(), clientA.id()))).hasStatus(HttpStatus.UNAUTHORIZED);
+            assertThat(export(clientB.accessToken())).hasStatus(HttpStatus.NOT_FOUND);
+        }
+
+        @Test
+        @DisplayName("should answer 401 to an import without a token, before even looking at the file")
+        void shouldRefuseAnImportWithoutToken() {
+            MvcTestResult result = mvc.post().uri("/projects/import")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"padding\": \"" + "x".repeat(2 * 1024 * 1024) + "\"}")
+                    .exchange();
+
+            assertThat(result).hasStatus(HttpStatus.UNAUTHORIZED);
+        }
     }
 }

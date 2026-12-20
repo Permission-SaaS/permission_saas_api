@@ -56,6 +56,10 @@ app:
     # nginx in Docker) strips /api, so the API answers /auth/... but the refresh
     # cookie needs /api/auth to be sent back.
     refresh-cookie-path: /api/auth
+  # The largest project file POST /projects/import accepts; a bigger one gets 413 before
+  # it is read. An exported project is a few KB.
+  project-import:
+    max-size: 1MB
 
 # Fila em que a aplicação publica cada validação de permissão para o audit-service.
 audit:
