@@ -79,6 +79,10 @@ src/test/java/com/saas/permissions/
 │   └── api/
 │       └── PermissionControllerIT.java        ← POST /validate-permission ponta a ponta (existe)
 │
+├── shared/infrastructure/
+│   ├── CorsConfigIT.java                      ← o CORS pela cadeia de segurança real (existe)
+│   └── CorsPropertiesTest.java                ← a lista de origens nunca vazia nem com * (existe)
+│
 ├── TestcontainersConfiguration.java          ← o PostgreSQL dos testes de integração (existe)
 ├── SecurityIT.java                            ← a segurança ponta a ponta, com login e token assinado (existe)
 └── PermissionSaasApplicationIT.java           ← smoke test geral: o contexto sobe (já existe)
@@ -549,6 +553,30 @@ segredo. Para conferir que o 401 vem da assinatura, e não de um payload mal mon
 reassinado com o segredo dos testes num teste descartável e respondeu 200: sem o segredo, a fraude não passa;
 com ele, passa. Por isso o perfil `prod` lê o segredo só da variável `JWT_SECRET`, sem valor padrão; os
 segredos de `dev` e de `test` que estão no repositório servem apenas para a máquina local e para os testes.
+
+## O CORS — `CorsConfigIT` e `CorsPropertiesTest`
+
+O `CorsConfigIT` (`shared/infrastructure`) passa pela cadeia de segurança real. O perfil `test` libera só
+`http://localhost:5173`, e o MockMvc atende em `localhost:80`: uma requisição com esse `Origin` é entre origens,
+como a do Vite em desenvolvimento.
+
+| Caso | O que cobre |
+|---|---|
+| preflight da origem liberada | 200, com `Access-Control-Allow-Origin` igual à origem e `Access-Control-Allow-Credentials: true`, que o cookie do refresh exige |
+| preflight de outra origem | 403, sem `Access-Control-Allow-Origin` |
+| cabeçalho fora da lista | 403 para um preflight que pede `X-Api-Key`, mesmo da origem liberada |
+| `Location` exposto | a origem liberada lê o `Location` de uma resposta |
+| a requisição em si, de outra origem | um `POST /auth/login` mandado direto, como faria um script que ignora o CORS, recebe 403 `Invalid CORS request`, e não o 401 de senha errada: o login nem rodou |
+
+O CORS é aplicado pelo navegador, que lê os cabeçalhos da resposta; o último caso mostra que o Spring também
+recusa a requisição de uma origem fora da lista. O `CorsPropertiesTest` cobre as regras que impedem a API de subir
+com uma lista que deixaria qualquer página entrar: vazia, ausente ou com `*` (que, com credenciais, mandaria o
+cookie para qualquer site).
+
+**Prova de mutação (20/12/2026).** Liberar qualquer origem no `CorsConfig` (`setAllowedOriginPatterns("*")`) fez
+falhar os dois casos de outra origem. Tirar a linha `.cors(...)` do `SecurityConfig` **não** fez nenhum falhar: o
+Spring Security aplica o CORS sozinho quando existe um único bean `CorsConfigurationSource`. A linha fica por
+clareza, e o teste confere o comportamento, e não a linha.
 
 ## Tipo 5 — Teste da Chain of Responsibility (módulo permission)
 
