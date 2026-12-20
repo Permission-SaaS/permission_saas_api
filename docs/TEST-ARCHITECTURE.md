@@ -66,18 +66,18 @@ src/test/java/com/saas/permissions/
 │       └── SubscriptionControllerIT.java      ← a assinatura do cliente do token (existe)
 │
 ├── project/
-│   ├── application/
-│   │   └── CreateProjectUseCaseTest.java
+│   ├── application/project/
+│   │   ├── FakeProjectRepository.java         ← o repositório em memória dos testes do pacote (existe)
+│   │   ├── ProjectUseCasesTest.java           ← os casos de uso do projeto e a regra de dono (existe)
+│   │   └── PermissionCheckUseCasesTest.java   ← o que o permission pergunta ao project (existe)
 │   └── api/project/
 │       └── ProjectControllerIT.java           ← o CRUD por HTTP, com MockMvc e PostgreSQL (existe)
 │
 ├── permission/
-│   ├── domain/
-│   │   ├── ApiKeyValidationHandlerTest.java   ← testa cada elo da chain
-│   │   ├── TokenValidationHandlerTest.java
-│   │   └── RoleRouteValidationHandlerTest.java
-│   └── application/
-│       └── ValidatePermissionUseCaseTest.java
+│   ├── application/
+│   │   └── ValidatePermissionUseCaseTest.java ← a chain inteira, com os handlers reais (existe)
+│   └── api/
+│       └── PermissionControllerIT.java        ← POST /validate-permission ponta a ponta (existe)
 │
 ├── TestcontainersConfiguration.java          ← o PostgreSQL dos testes de integração (existe)
 ├── SecurityIT.java                            ← a segurança ponta a ponta, com login e token assinado (existe)
@@ -552,52 +552,49 @@ segredos de `dev` e de `test` que estão no repositório servem apenas para a m�
 
 ## Tipo 5 — Teste da Chain of Responsibility (módulo permission)
 
-O padrão Chain of Responsibility tem elos independentes — cada elo pode e deve ser testado sozinho.
+A validação de permissão é o núcleo do produto e ficou sem teste até o bloco 3 da Full Stack (A24): só a
+coleção do Postman a exercitava. Ela é coberta em três camadas.
 
-```java
-// src/test/java/com/saas/permissions/permission/domain/ApiKeyValidationHandlerTest.java
-package com.saas.permissions.permission.domain;
+**A chain inteira, sem Spring — `ValidatePermissionUseCaseTest`** (`permission/application`). O teste monta o
+`ValidatePermissionUseCase` com os **três handlers reais**, ligados pelo próprio caso de uso, como em produção.
+Só as portas para os outros módulos são falsas, e cabem numa lambda, porque cada porta tem um método só: os
+donos das chaves e dos projetos são mapas, e a checagem de rota responde o que cada teste define e conta quantas
+vezes foi chamada. O `ApplicationEventPublisher` é a lambda `publishedEvents::add`.
 
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+Testar a chain inteira, e não cada elo com um mock do próximo, prova o que o padrão promete: a ordem dos elos e a
+parada no primeiro que nega. O contador da checagem de rota fica em zero quando a chave é desconhecida ou é de
+outro cliente.
 
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
+| Caso | O que cobre |
+|---|---|
+| tudo concede | `granted`, e a checagem de rota rodou uma vez |
+| chave desconhecida | `invalid or inactive api key`, sem chegar à rota |
+| chave de outro cliente (A08) | `project not found or inactive`, sem chegar à rota |
+| projeto que não existe | o mesmo motivo do anterior: a resposta não distingue os dois |
+| a rota nega | o motivo da checagem de rota volta como veio |
+| evento | um `PermissionValidatedEvent` por validação, também na negada |
 
-@ExtendWith(MockitoExtension.class)
-@DisplayName("ApiKeyValidationHandler")
-class ApiKeyValidationHandlerTest {
+**O lado do `project` — `PermissionCheckUseCasesTest`** (`project/application/project`). O
+`CheckProjectOwnerUseCase` e o `CheckRouteAccessUseCase` sobre o `FakeProjectRepository`, com um projeto que tem
+um cargo com concessão numa rota. Cada `RouteAccessResult` tem o seu caso: projeto inexistente, inativo ou
+excluído, rota que não existe (também quando só o método muda), rota inativa, cargo que não existe, cargo
+inativo, cargo sem concessão e concessão revogada. O dono é confirmado; outro cliente, um projeto inexistente e um
+projeto excluído são recusados.
 
-    @Mock
-    private PermissionValidationHandler nextHandler;   // próximo elo da chain
+**Ponta a ponta — `PermissionControllerIT`** (`permission/api`). Tudo é criado pela API, como um cliente faria:
+o plano, a assinatura, que devolve a chave, e o projeto, com um cargo, uma rota e a concessão. O
+`POST /validate-permission` não recebe token. O caso do A08 assina um segundo cliente e usa a chave dele no
+projeto do primeiro.
 
-    @InjectMocks
-    private ApiKeyValidationHandler handler;
+**Os motivos de negativa.** O código de produção e os testes de unidade usam o enum `DenialReason`
+(`permission/domain/dto`): o `PermissionCheckResult.deny` só aceita um valor dele, e o
+`project not found or inactive` sai de dois handlers com o mesmo texto, senão a resposta voltaria a distinguir o
+projeto de outro cliente de um que não existe. O `PermissionControllerIT` compara o texto literal de propósito:
+o motivo é contrato público (a tabela do `API.md`), e mudá-lo tem de quebrar um teste.
 
-    @Test
-    @DisplayName("should delegate to the next handler when the ApiKey is valid")
-    void shouldDelegateWhenApiKeyIsValid() {
-        // A implementação específica depende dos campos do seu ValidationRequest
-        // Padrão: quando a chave é válida, o próximo handler é chamado
-        var request = new ValidationRequest("chave-valida", /* demais campos */);
-        handler.handle(request);
-        verify(nextHandler).handle(request);
-    }
-
-    @Test
-    @DisplayName("should deny when the ApiKey is missing or invalid")
-    void shouldRejectWhenApiKeyIsInvalid() {
-        var request = new ValidationRequest(null, /* demais campos */);
-        assertThatThrownBy(() -> handler.handle(request))
-            .isInstanceOf(UnauthorizedException.class);
-        verify(nextHandler, never()).handle(any());
-    }
-}
-```
+**Prova de mutação (19/12/2026).** Com a checagem de dono desligada no `ApiKeyValidationHandler`, dois testes de
+unidade e o caso do A08 no IT falharam; no IT, a chave do outro cliente recebeu `granted: true`. Com a checagem
+de volta, todos passam.
 
 ---
 

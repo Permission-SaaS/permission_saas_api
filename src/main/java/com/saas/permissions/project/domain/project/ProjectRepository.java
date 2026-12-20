@@ -9,8 +9,9 @@ public interface ProjectRepository {
     Project save(Project project);
 
     /**
-     * Any client's project. It is meant for the permission check, which comes in with an {@code ApiKey} and not with a
-     * client's token; the panel goes through {@link #findByIdAndClientId}.
+     * Any client's project. Only {@code CheckRouteAccessUseCase} uses it, in the permission check, which comes in with
+     * an {@code ApiKey} whose owner was already checked against the project; the panel goes through
+     * {@link #findByIdAndClientId}.
      */
     Optional<Project> findById(UUID id);
 

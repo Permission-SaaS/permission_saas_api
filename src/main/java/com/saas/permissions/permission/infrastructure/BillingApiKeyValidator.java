@@ -1,8 +1,11 @@
 package com.saas.permissions.permission.infrastructure;
 
+import java.util.Optional;
+import java.util.UUID;
+
 import org.springframework.stereotype.Component;
 
-import com.saas.permissions.billing.application.subscription.FindActiveApiKeyByPlainKeyUseCase;
+import com.saas.permissions.billing.application.subscription.FindApiKeyOwnerUseCase;
 import com.saas.permissions.permission.domain.ApiKeyValidator;
 
 import lombok.RequiredArgsConstructor;
@@ -16,10 +19,10 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class BillingApiKeyValidator implements ApiKeyValidator {
 
-    private final FindActiveApiKeyByPlainKeyUseCase findActiveApiKeyByPlainKeyUseCase;
+    private final FindApiKeyOwnerUseCase findApiKeyOwnerUseCase;
 
     @Override
-    public boolean isActive(String apiKey) {
-        return findActiveApiKeyByPlainKeyUseCase.execute(apiKey).isPresent();
+    public Optional<UUID> findOwner(String apiKey) {
+        return findApiKeyOwnerUseCase.execute(apiKey);
     }
 }

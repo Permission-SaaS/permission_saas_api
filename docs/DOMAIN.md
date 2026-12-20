@@ -144,15 +144,17 @@ Value object de entrada da `Chain of Responsibility` (`permission/domain/dto`). 
 
 ### PermissionCheckResult
 
-Value object de saída da chain (`permission/domain/dto`). Carrega `granted` (boolean) e `reason` (String — motivo da negação, ou `"granted"` quando aprovado). Criado só pelos factory methods `allow()` / `deny(reason)`, nunca pelo construtor do record diretamente.
+Value object de saída da chain (`permission/domain/dto`). Carrega `granted` (boolean) e `reason` (String — motivo da negação, ou `"granted"` quando aprovado). Criado só pelos factory methods `allow()` / `deny(reason)`, nunca pelo construtor do record diretamente. O `deny` recebe um `DenialReason`, enum com os motivos possíveis e o texto de cada um, e não um texto livre: nenhum handler nega com um motivo fora da lista, e o `project not found or inactive` que dois handlers devolvem é o mesmo valor.
 
 **Invariante:** a chain para no primeiro handler que devolver `granted = false` — os handlers seguintes nunca são chamados (ver `docs/PATTERNS.md`, Chain of Responsibility).
 
-**Regras aplicadas hoje:** `ApiKeyValidationHandler` exige que a `ApiKey` exista e esteja `active` (consultando `billing`); `RoleRouteValidationHandler` exige, consultando `project`, que (1) o projeto exista e esteja ativo, (2) a rota `httpMethod` + `route` exista e esteja ativa nele, (3) o cargo exista e esteja ativo nele e (4) **exista uma concessão ativa daquele cargo naquela rota** (`RoleRoute`). `TokenValidationHandler` continua devolvendo `allow()` sempre — o 2º fator de autenticação está fora do escopo do projeto.
+**Regras aplicadas hoje:** `ApiKeyValidationHandler` exige que a `ApiKey` exista e esteja `active` (consultando `billing`) e que o projeto seja **do mesmo cliente dono da chave** (consultando `project`); `RoleRouteValidationHandler` exige, consultando `project`, que (1) o projeto exista e esteja ativo, (2) a rota `httpMethod` + `route` exista e esteja ativa nele, (3) o cargo exista e esteja ativo nele e (4) **exista uma concessão ativa daquele cargo naquela rota** (`RoleRoute`). `TokenValidationHandler` continua devolvendo `allow()` sempre: representa um 2º fator do usuário final, que ainda não é modelado. O JWT do painel não é esse fator.
 
 É o item (4) que responde à pergunta de negócio do produto: *o cargo X pode acessar a rota Y no projeto Z?* Sem ele, qualquer cargo alcançaria qualquer rota do projeto.
 
-A chain ainda **não confere se a `ApiKey` pertence ao dono do projeto**, e a busca da chave fica mais lenta a cada cliente — ver "Limitações conhecidas" abaixo.
+**Dono da chave × dono do projeto** (A08, bloco 3 da Full Stack). A chave aponta para uma `Subscription`, que tem o `clientId`; o `Project` também tem o seu. O `ApiKeyValidationHandler` pergunta ao `billing` quem é o dono da chave (`FindApiKeyOwnerUseCase`, pela porta `ApiKeyValidator`) e ao `project` se o projeto é dele (`CheckProjectOwnerUseCase`, pela porta `ProjectOwnership`). O projeto de outro cliente nega com o mesmo `reason` de um projeto inexistente (`project not found or inactive`); um motivo próprio confirmaria que o projeto existe. Antes, qualquer chave ativa consultava as permissões de qualquer projeto: a Loja X, com a chave dela, descobria os cargos e as rotas de um projeto da Loja Y testando combinações e lendo o `reason`.
+
+As duas checagens ficam no mesmo handler, e não num handler novo entre os dois, como a proposta original sugeria: os handlers são singletons e não guardam estado entre um elo e outro, então um handler novo teria de procurar a chave de novo, e essa busca é o passo mais lento da chain (ver "Limitações conhecidas" abaixo).
 
 ---
 
@@ -194,7 +196,7 @@ Projeto de um cliente. Agrega os cargos (`Role`) e as rotas protegidas (`Route`)
 
 **Consequência para as consultas:** toda leitura de `Project` filtra `deletedAt IS NULL`. Nas etapas 2-3 isso era um `filter` no stream sobre o `Map`; desde a etapa 4 o filtro desceu para o banco, na consulta derivada `findByClientIdAndDeletedAtIsNullAndNameContainingIgnoreCaseOrderByNameAsc()`. Sem esse filtro, um projeto excluído continua aparecendo no `GET /projects` depois de um `DELETE` bem-sucedido.
 
-**Regra de dono** (bloco 3 da Full Stack). O cliente logado só enxerga os próprios projetos, e o dono é conferido na consulta, e não depois dela: a porta `ProjectRepository` carrega um projeto do painel só pelo `findByIdAndClientId(id, clientId)`, e lista só pelo `searchByName(clientId, name)`. O `FindProjectByIdUseCase` é o funil por onde passam o obter, o alterar e o excluir do projeto, e tudo o que mexe dentro dele: os cargos, as rotas, as concessões e o import de rotas. O purge usa a mesma consulta direto, porque apaga também um projeto já excluído. O projeto de outro cliente lança o mesmo `ProjectNotFoundException` (404) de um id que não existe, para a resposta não revelar que o id existe. O `findById` sem cliente fica para a validação de permissão, que chega com uma `ApiKey`, e não com o token de um cliente (ver "A `ApiKey` não é conferida contra o dono do projeto", abaixo).
+**Regra de dono** (bloco 3 da Full Stack). O cliente logado só enxerga os próprios projetos, e o dono é conferido na consulta, e não depois dela: a porta `ProjectRepository` carrega um projeto do painel só pelo `findByIdAndClientId(id, clientId)`, e lista só pelo `searchByName(clientId, name)`. O `FindProjectByIdUseCase` é o funil por onde passam o obter, o alterar e o excluir do projeto, e tudo o que mexe dentro dele: os cargos, as rotas, as concessões e o import de rotas. O purge usa a mesma consulta direto, porque apaga também um projeto já excluído. O projeto de outro cliente lança o mesmo `ProjectNotFoundException` (404) de um id que não existe, para a resposta não revelar que o id existe. O `findById` sem cliente fica só para o `CheckRouteAccessUseCase`, na validação de permissão, que chega com uma `ApiKey`, e não com o token de um cliente; antes dele, o `ApiKeyValidationHandler` já conferiu que o projeto é do dono da chave (`CheckProjectOwnerUseCase`, que usa o `findByIdAndClientId`).
 
 **Exclusão definitiva.** A porta `ProjectRepository` ganhou `deleteById(UUID)` na etapa 4, usado só pelo `PurgeProjectUseCase` (`DELETE /projects/{id}/purge`). O soft delete continua sendo comportamento do agregado (`Project.delete()`); a remoção física é uma operação administrativa separada, que apaga cargos e rotas em cascata. Até a etapa 3 a porta não tinha esse método justamente para impedir que a exclusão lógica fosse contornada — a exceção agora é explícita e tem um único chamador.
 
@@ -293,31 +295,13 @@ Modelo de leitura do `permission-service` (`audit/domain`): uma linha da trilha 
 ## Limitações conhecidas
 
 Regras que o código aplica hoje de forma incompleta. Foram encontradas em 30/09/2026, ao revisar o
-fluxo de `POST /validate-permission`, e ficam como trabalho futuro: corrigir agora tiraria tempo das
-etapas 3 e 4 da disciplina de microsserviços.
-
-### A `ApiKey` não é conferida contra o dono do projeto
-
-`ApiKeyValidationHandler` só pergunta se a chave existe e está `active`. Ninguém confere se ela
-pertence ao **mesmo `Client`** dono do `projectId` consultado. A chave aponta para uma `Subscription`,
-que tem `clientId`; o `Project` também tem `clientId`, mas os dois nunca são comparados.
-
-**Efeito:** qualquer chave ativa, de qualquer cliente, consulta as permissões de qualquer projeto. A
-Loja X, com a chave dela, descobre quais cargos e rotas existem num projeto da Loja Y, testando
-combinações e lendo o `reason` da resposta.
-
-**Encaminhamento proposto:**
-
-- Um handler novo na chain, entre `ApiKeyValidationHandler` e `RoleRouteValidationHandler`, que compara
-  o `clientId` da assinatura da chave com o `clientId` do projeto. Os handlers existentes não mudam (OCP).
-- A porta `ApiKeyValidator` passa a devolver o `clientId` da chave em vez de um `boolean`, e o `project`
-  expõe o dono do projeto por use case, como já faz com `CheckRouteAccessUseCase`.
-- A negação usa o mesmo `reason` de projeto inexistente (`project not found or inactive`). Um motivo
-  próprio, como "o projeto é de outro cliente", confirmaria que o projeto existe.
+fluxo de `POST /validate-permission`, e ficaram como trabalho futuro: corrigir naquele momento tiraria tempo das
+etapas 3 e 4 da disciplina de microsserviços. A outra limitação encontrada ali, a `ApiKey` não ser conferida
+contra o dono do projeto, foi resolvida no bloco 3 da Full Stack (A08; ver `PermissionCheckResult`, acima).
 
 ### A validação da `ApiKey` fica mais lenta a cada cliente
 
-`FindActiveApiKeyByPlainKeyUseCase` carrega **todas** as chaves ativas (`findAllActive()`) e compara a
+`FindApiKeyOwnerUseCase` carrega **todas** as chaves ativas (`findAllActive()`) e compara a
 chave recebida com cada uma pelo `BCryptPasswordEncoder`. O bcrypt é lento de propósito, então o custo
 de cada validação cresce em linha com o número de chaves ativas. No teste manual de 30/09, uma
 validação com chave inválida levou 553 ms de `durationMs`. Chave inválida é o pior caso, porque compara

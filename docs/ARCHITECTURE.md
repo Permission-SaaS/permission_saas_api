@@ -57,8 +57,9 @@ project ────────────────────────
     │   é o que define quais rotas cada cargo pode acessar
     ├── persistência JPA: Project @OneToMany Role/Route,
     │   Role @OneToMany RoleRoute @ManyToOne Route
-    ├── CheckRouteAccessUseCase responde se um cargo alcança uma rota —
-    │   é o que o permission consulta pelo RouteAccessChecker
+    ├── CheckProjectOwnerUseCase e CheckRouteAccessUseCase respondem ao
+    │   permission se o projeto é do dono da ApiKey (ProjectOwnership) e se
+    │   um cargo alcança uma rota (RouteAccessChecker)
     └── POST /projects/{id}/routes/import importa rotas de um CSV com
         Spring Batch, em lotes de 10 (ADR-014, desde 04/10/2026)
   Define o que pode ser acessado e por quem (Roles/Routes)
@@ -66,12 +67,15 @@ project ────────────────────────
 permission ──────────────────────────────────────────────  ← núcleo, implementado
   POST /validate-permission → ValidatePermissionUseCase
     └── Chain: ApiKeyValidationHandler → TokenValidationHandler → RoleRouteValidationHandler
-  ApiKeyValidationHandler valida a ApiKey contra billing (via use case).
+  ApiKeyValidationHandler acha o dono da ApiKey no billing e confere que
+  o projeto é dele no project (A08, bloco 3 da Full Stack); o projeto de
+  outro cliente nega como um projeto inexistente.
   RoleRouteValidationHandler checa projeto, rota, cargo e a concessão
   RoleRoute que liga os dois (via RouteAccessChecker →
   project.CheckRouteAccessUseCase).
-  TokenValidationHandler segue concedendo sempre: depende de um 2º fator
-  de autenticação, fora do escopo — ver docs/PATTERNS.md
+  TokenValidationHandler segue concedendo sempre: representa um 2º fator
+  do usuário final, que ainda não existe; o JWT do painel não é esse
+  fator — ver docs/PATTERNS.md
 
 audit ───────────────────────────────────────────────────  ← implementado na disciplina de Spring Boot;
                                                             desde 30/09/2026, cliente do audit-service
@@ -117,7 +121,7 @@ Um módulo **nunca** acessa o repositório JPA de outro módulo diretamente. A c
 
 | Forma                      | Quando usar                                               | Exemplo                                                                     |
 | -------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Chamada direta de use case | Quando um módulo precisa de dados de outro               | `permission/infrastructure/BillingApiKeyValidator` chama `billing.application.subscription.FindActiveApiKeyByPlainKeyUseCase` para validar a ApiKey; `permission/infrastructure/ProjectRouteAccessChecker` chama `project.application.project.CheckRouteAccessUseCase` para checar cargo × rota (ambos implementados); `CreateProjectUseCase` consultaria o billing para checar os limites do plano (planejado) |
+| Chamada direta de use case | Quando um módulo precisa de dados de outro               | `permission/infrastructure/BillingApiKeyValidator` chama `billing.application.subscription.FindApiKeyOwnerUseCase` para achar o dono da ApiKey; `permission/infrastructure/ProjectModuleOwnership` chama `project.application.project.CheckProjectOwnerUseCase` para conferir que o projeto é desse dono; `permission/infrastructure/ProjectRouteAccessChecker` chama `project.application.project.CheckRouteAccessUseCase` para checar cargo × rota (os três implementados); `CreateProjectUseCase` consultaria o billing para checar os limites do plano (planejado) |
 | Evento de domínio         | Quando um efeito colateral deve acontecer sem acoplamento | `permission/application/ValidatePermissionUseCase` publica `PermissionValidatedEvent` (pacote `permission/domain/event`, anotado `@NamedInterface("events")`); `audit/application/AuditLogListener` consome com `@EventListener` e grava a trilha. Ver `docs/PATTERNS.md` → Observer, inclusive o motivo de ainda não ser `@ApplicationModuleListener` |
 
 ---
@@ -188,7 +192,7 @@ Trocar o banco de dados exige apenas um novo adapter — o use case não muda.
 
 A exclusão normal é soft delete e é comportamento do agregado (`Project.delete()`). O `deleteById` da porta, que entrou na etapa 4, é a exceção explícita: só o `PurgeProjectUseCase` o chama (ver `docs/DOMAIN.md` → "Exclusão definitiva").
 
-**Mesma regra vale para comunicação entre módulos, não só para JPA:** `permission/domain/ApiKeyValidator` é uma porta que `permission` define para si mesmo; quem a implementa é `permission/infrastructure/BillingApiKeyValidator`, que por dentro chama o use case `billing.application.subscription.FindActiveApiKeyByPlainKeyUseCase`. Isso mantém `permission/domain` sem importar nada de `billing` — só `permission/infrastructure` conhece a existência do outro módulo, exatamente como só `infrastructure` conhece o JPA.
+**Mesma regra vale para comunicação entre módulos, não só para JPA:** `permission/domain/ApiKeyValidator` é uma porta que `permission` define para si mesmo; quem a implementa é `permission/infrastructure/BillingApiKeyValidator`, que por dentro chama o use case `billing.application.subscription.FindApiKeyOwnerUseCase`. Isso mantém `permission/domain` sem importar nada de `billing` — só `permission/infrastructure` conhece a existência do outro módulo, exatamente como só `infrastructure` conhece o JPA.
 
 ---
 
@@ -316,7 +320,7 @@ Onde cada princípio aparece no código:
 | **OCP** — aberto para extensão, fechado para modificação | Um novo handler de validação estende `PermissionValidationHandler` e entra na cadeia sem mudar os existentes; um novo gateway de pagamento implementa `PaymentGateway` sem tocar no `SubscribeToPlanUseCase`. |
 | **LSP** — subtipos substituíveis | Os handlers da Chain of Responsibility são intercambiáveis pelo contrato do handler abstrato, e os listeners de evento, pelo contrato do evento que consomem. |
 | **ISP** — interfaces enxutas | `PaymentGateway` expõe só `process()`; `Mapper<I, O>` expõe só `map()`. |
-| **DIP** — depender de abstrações | Os use cases dependem das portas em `domain` (repositórios, `PaymentGateway`, `ApiKeyValidator`, `RouteAccessChecker`, `AuditEventPublisher`, `AuditTrail`), nunca de JPA, HTTP ou de outro módulo. Foi o que permitiu trocar os adapters em `Map` das etapas 1-3 da disciplina de Spring Boot pelos adapters JPA da etapa 4 sem mexer nas camadas de cima (ADR-005). |
+| **DIP** — depender de abstrações | Os use cases dependem das portas em `domain` (repositórios, `PaymentGateway`, `ApiKeyValidator`, `ProjectOwnership`, `RouteAccessChecker`, `AuditEventPublisher`, `AuditTrail`), nunca de JPA, HTTP ou de outro módulo. Foi o que permitiu trocar os adapters em `Map` das etapas 1-3 da disciplina de Spring Boot pelos adapters JPA da etapa 4 sem mexer nas camadas de cima (ADR-005). |
 
 ---
 
@@ -401,7 +405,7 @@ src/main/java/com/saas/permissions/
 │   │       └── exception/ # PaymentDeclinedException.java, ActiveSubscriptionExistsException.java
 │   ├── application/
 │   │   ├── plan/          # FindPlanByIdUseCase.java
-│   │   └── subscription/  # SubscribeToPlanUseCase.java
+│   │   └── subscription/  # SubscribeToPlanUseCase.java, FindApiKeyOwnerUseCase.java (usado pelo permission)
 │   │       └── command/   # SubscribeToPlanCommand.java
 │   ├── infrastructure/
 │   │   ├── plan/          # PlanJpaEntity.java, PlanJpaRepository.java, PlanRepositoryAdapter.java
@@ -427,7 +431,7 @@ src/main/java/com/saas/permissions/
 │   │       └── exception/ # RouteAccessAlreadyGranted/AlreadyRevoked/NotFoundException
 │   ├── application/
 │   │   ├── project/       # Create/Update/Delete/Purge/FindById/Search ProjectUseCase,
-│   │   │   │              # CheckRouteAccessUseCase, RouteAccessResult,
+│   │   │   │              # CheckProjectOwnerUseCase, CheckRouteAccessUseCase, RouteAccessResult,
 │   │   │   │              # package-info.java com @NamedInterface("application.project")
 │   │   │   ├── command/   # CreateProjectCommand, UpdateProjectCommand
 │   │   │   └── query/     # SearchProjectsQuery
@@ -465,12 +469,15 @@ src/main/java/com/saas/permissions/
 │   ├── domain/            # PermissionValidationHandler.java (Handler abstrato),
 │   │                      # ApiKeyValidationHandler, TokenValidationHandler,
 │   │                      # RoleRouteValidationHandler (ConcreteHandlers),
-│   │                      # ApiKeyValidator.java e RouteAccessChecker.java (portas),
-│   │                      # dto/PermissionCheckRequest.java, dto/PermissionCheckResult.java
+│   │                      # ApiKeyValidator, ProjectOwnership e RouteAccessChecker (portas),
+│   │                      # dto/PermissionCheckRequest.java, dto/PermissionCheckResult.java,
+│   │                      # dto/DenialReason.java (enum dos motivos de negativa, contrato do endpoint)
 │   │   └── event/         # PermissionValidatedEvent.java + package-info @NamedInterface("events")
 │   ├── application/       # ValidatePermissionUseCase.java
 │   ├── infrastructure/    # BillingApiKeyValidator.java (implementa ApiKeyValidator chamando
-│   │                      # billing.FindActiveApiKeyByPlainKeyUseCase),
+│   │                      # billing.FindApiKeyOwnerUseCase),
+│   │                      # ProjectModuleOwnership.java (implementa ProjectOwnership chamando
+│   │                      # project.CheckProjectOwnerUseCase),
 │   │                      # ProjectRouteAccessChecker.java (implementa RouteAccessChecker
 │   │                      # chamando project.CheckRouteAccessUseCase)
 │   └── api/               # PermissionController.java

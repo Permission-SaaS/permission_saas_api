@@ -3,11 +3,7 @@ package com.saas.permissions.project.application.project;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -18,54 +14,11 @@ import org.junit.jupiter.api.Test;
 import com.saas.permissions.project.application.project.query.SearchProjectsQuery;
 import com.saas.permissions.project.application.route.FindProjectRoutesUseCase;
 import com.saas.permissions.project.domain.project.Project;
-import com.saas.permissions.project.domain.project.ProjectRepository;
 import com.saas.permissions.project.domain.project.exception.ProjectNotFoundException;
 import com.saas.permissions.project.domain.route.Route;
 
 @DisplayName("Project use cases over a fake repository")
 class ProjectUseCasesTest {
-
-    private static class FakeProjectRepository implements ProjectRepository {
-
-        private final Map<UUID, Project> projects = new LinkedHashMap<>();
-
-        @Override
-        public Project save(Project project) {
-            projects.put(project.getId(), project);
-            return project;
-        }
-
-        @Override
-        public Optional<Project> findById(UUID id) {
-            return Optional.ofNullable(projects.get(id));
-        }
-
-        @Override
-        public Optional<Project> findByIdAndClientId(UUID id, UUID clientId) {
-            return findById(id).filter(project -> clientId.equals(project.getClientId()));
-        }
-
-        @Override
-        public List<Project> searchByName(UUID clientId, String name) {
-            String term = name == null ? "" : name.strip().toLowerCase();
-
-            return projects.values().stream()
-                    .filter(project -> clientId.equals(project.getClientId()))
-                    .filter(project -> project.getDeletedAt() == null)
-                    .filter(project -> project.getName().toLowerCase().contains(term))
-                    .sorted(Comparator.comparing(Project::getName, String.CASE_INSENSITIVE_ORDER))
-                    .toList();
-        }
-
-        @Override
-        public void deleteById(UUID id) {
-            projects.remove(id);
-        }
-
-        boolean contains(UUID id) {
-            return projects.containsKey(id);
-        }
-    }
 
     /** The logged-in client in every test, and another one, to prove the owner rule. */
     private static final UUID OWNER = UUID.randomUUID();

@@ -6,7 +6,7 @@ public record PermissionCheckResult(boolean granted, String reason) {
         return new PermissionCheckResult(true, "granted");
     }
 
-    public static PermissionCheckResult deny(String reason) {
-        return new PermissionCheckResult(false, reason);
+    public static PermissionCheckResult deny(DenialReason reason) {
+        return new PermissionCheckResult(false, reason.text());
     }
 }

@@ -1,5 +1,8 @@
 package com.saas.permissions.permission.domain;
 
+import java.util.Optional;
+import java.util.UUID;
+
 /**
  * Porta consultada pelo {@link ApiKeyValidationHandler}. Mantém o domain de
  * {@code permission} livre de qualquer conhecimento sobre como uma ApiKey é
@@ -9,5 +12,6 @@ package com.saas.permissions.permission.domain;
  */
 public interface ApiKeyValidator {
 
-    boolean isActive(String apiKey);
+    /** The client that owns the key, or empty when the key is unknown or inactive. */
+    Optional<UUID> findOwner(String apiKey);
 }

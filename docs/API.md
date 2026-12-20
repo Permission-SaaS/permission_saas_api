@@ -347,21 +347,22 @@ Valida se uma ApiKey pode acessar uma rota (`httpMethod` + `route`) de um projet
 
 **Erros:** `400 Bad Request` quando algum campo acima falha na validação. Note que uma negativa de permissão **não** é erro: devolve `200` com `granted: false`.
 
-**Motivos de negativa possíveis**, na ordem em que a chain os produz:
+**Motivos de negativa possíveis**, na ordem em que a chain os produz (no código, o enum `permission/domain/dto/DenialReason`; o texto abaixo é o contrato):
 
 | `reason` | Handler | Significado |
 |---|---|---|
 | `invalid or inactive api key` | `ApiKeyValidationHandler` | a ApiKey não existe ou foi revogada em `billing` |
-| `project not found or inactive` | `RoleRouteValidationHandler` | o `projectId` não existe, está inativo ou foi excluído |
+| `project not found or inactive` | `ApiKeyValidationHandler` | o projeto não é do cliente dono da ApiKey: é de outro cliente, não existe ou foi excluído. O motivo é o mesmo de um projeto inexistente, para a resposta não confirmar que o projeto de outro cliente existe |
+| `project not found or inactive` | `RoleRouteValidationHandler` | o projeto é do dono da chave, mas está inativo |
 | `route not registered in the project` | `RoleRouteValidationHandler` | não há rota com esse `httpMethod` + `route` no projeto |
 | `route is inactive` | `RoleRouteValidationHandler` | a rota existe mas está desativada |
 | `role not registered in the project` | `RoleRouteValidationHandler` | não há cargo com esse nome no projeto |
 | `role is inactive` | `RoleRouteValidationHandler` | o cargo existe mas está desativado |
 | `role has no active grant on this route` | `RoleRouteValidationHandler` | cargo e rota existem no projeto, mas não há concessão (`RoleRoute`) ativa ligando os dois |
 
-`TokenValidationHandler` continua concedendo sempre: depende de um 2º fator de autenticação (JWT/login), fora do escopo — ver `docs/PATTERNS.md`.
+`TokenValidationHandler` continua concedendo sempre: ele representa um 2º fator do **usuário final** do sistema do cliente, que ainda não existe — ver `docs/PATTERNS.md`. O JWT do painel não é esse fator: ele identifica o cliente que administra os projetos, e este endpoint não o recebe. A ApiKey é a única credencial aqui, e só abre os projetos do próprio dono (bloco 3 da Full Stack).
 
-> **Ordem das checagens:** projeto → rota → cargo → concessão. O último motivo é o mais comum em operação: o cargo e a rota existem, mas ninguém concedeu o acesso. Conceda com `POST /projects/{projectId}/roles/{roleId}/routes/{routeId}`.
+> **Ordem das checagens:** chave → dono do projeto → projeto ativo → rota → cargo → concessão. O último motivo é o mais comum em operação: o cargo e a rota existem, mas ninguém concedeu o acesso. Conceda com `POST /projects/{projectId}/roles/{roleId}/routes/{routeId}`.
 
 ```bash
 curl -X POST http://localhost:8080/validate-permission \

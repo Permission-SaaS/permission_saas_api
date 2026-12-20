@@ -6,11 +6,11 @@ import com.saas.permissions.permission.domain.dto.PermissionCheckRequest;
 import com.saas.permissions.permission.domain.dto.PermissionCheckResult;
 
 /**
- * Placeholder para um segundo fator de autenticação (ex.: token de sessão do
- * end user) além da ApiKey. Sempre concede — JWT/login está fora do escopo
- * do projeto (ver CLAUDE.md, Scope boundaries). Existe na chain para provar
- * que um novo handler se pluga sem alterar {@link ApiKeyValidationHandler}
- * nem {@link RoleRouteValidationHandler} (OCP).
+ * Placeholder for a second authentication factor of the end user, such as a session token of the customer's own
+ * system, on top of the api key. It always allows: no end user is modeled yet. The JWT of the panel is not this
+ * factor: it identifies the client managing its projects, and {@code POST /validate-permission} does not take it.
+ * The handler stays in the chain to show that a new link plugs in without changing
+ * {@link ApiKeyValidationHandler} or {@link RoleRouteValidationHandler} (OCP).
  */
 @Component
 public class TokenValidationHandler extends PermissionValidationHandler {
