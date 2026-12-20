@@ -2,7 +2,7 @@
 
 Cada endpoint implementado do `permission-service` (porta 8080): método, path, request/response e um exemplo de `curl`. Os endpoints do `audit-service` e o contrato da fila `audit.events` estão na [documentação dele](https://github.com/Permission-SaaS/permission_saas_audit/blob/main/docs/API.md); o endpoint do Config Server, no [README do `permission_saas_config`](https://github.com/Permission-SaaS/permission_saas_config#readme).
 
-A coleção Postman do sistema está no [repositório guarda-chuva](https://github.com/Permission-SaaS/permission_saas), em `docs/postman/permission-saas.postman_collection.json`, com asserções em cada requisição. Os endpoints desta aplicação estão na pasta `2. permission_saas_api (8080)`, uma subpasta por módulo, e usam os dados que a pasta `1. Fluxo completo` cria (`clientId` → `planId` → `apiKey` → `projectId`). Como rodar a coleção pelo newman: `docs/RUNNING.md` do guarda-chuva, seção "Coleção do Postman".
+A coleção Postman do sistema está no [repositório guarda-chuva](https://github.com/Permission-SaaS/permission_saas), em `docs/postman/permission-saas.postman_collection.json`, com asserções em cada requisição. Os endpoints desta aplicação estão na pasta `2. permission_saas_api (8080)`, uma subpasta por módulo, e usam os dados que a pasta `1. Fluxo completo` cria (`accessToken` → `planId` → `apiKey` → `projectId`): o passo `2b` entra com o cliente cadastrado, e a coleção manda o token como Bearer nas rotas protegidas. Como rodar a coleção pelo newman: `docs/RUNNING.md` do guarda-chuva, seção "Coleção do Postman".
 
 ## Formato padrão de erro
 
