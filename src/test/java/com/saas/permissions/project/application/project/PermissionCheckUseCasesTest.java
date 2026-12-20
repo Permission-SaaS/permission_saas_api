@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import com.saas.permissions.project.domain.project.Project;
 import com.saas.permissions.project.domain.role.Role;
 import com.saas.permissions.project.domain.route.Route;
+import com.saas.permissions.shared.domain.HttpMethod;
 
 /**
  * The two use cases that {@code permission} calls on the api key path: whether the key's owner owns the project, and
@@ -35,7 +36,7 @@ class PermissionCheckUseCasesTest {
 
         project = Project.builder().clientId(OWNER).name("Customer Portal").maxRoles(5).build();
         admin = Role.builder().name("ADMIN").build();
-        listUsers = Route.builder().name("List users").httpMethod("GET").path("/users").build();
+        listUsers = Route.builder().name("List users").httpMethod(HttpMethod.GET).path("/users").build();
         project.addRole(admin);
         project.addRoute(listUsers);
         project.grantRouteToRole(admin.getId(), listUsers.getId());

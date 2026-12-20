@@ -16,6 +16,7 @@ import com.saas.permissions.project.application.route.FindProjectRoutesUseCase;
 import com.saas.permissions.project.domain.project.Project;
 import com.saas.permissions.project.domain.project.exception.ProjectNotFoundException;
 import com.saas.permissions.project.domain.route.Route;
+import com.saas.permissions.shared.domain.HttpMethod;
 
 @DisplayName("Project use cases over a fake repository")
 class ProjectUseCasesTest {
@@ -260,16 +261,17 @@ class ProjectUseCasesTest {
     class Routes {
 
         @Test
-        @DisplayName("should filter routes by HTTP method and sort them by path")
+        @DisplayName("should filter routes by HTTP method, in any case, and sort them by path")
         void shouldFilterAndSortRoutes() {
             // ARRANGE
             Project project = persist("Customer Portal", true);
-            project.addRoute(Route.builder().name("List users").httpMethod("GET").path("/users").build());
-            project.addRoute(Route.builder().name("Create user").httpMethod("POST").path("/users").build());
-            project.addRoute(Route.builder().name("List accounts").httpMethod("get").path("/accounts").build());
+            project.addRoute(Route.builder().name("List users").httpMethod(HttpMethod.GET).path("/users").build());
+            project.addRoute(Route.builder().name("Create user").httpMethod(HttpMethod.POST).path("/users").build());
+            project.addRoute(
+                    Route.builder().name("List accounts").httpMethod(HttpMethod.GET).path("/accounts").build());
 
             // ACT
-            List<Route> found = findProjectRoutes.execute(OWNER, project.getId(), "GET");
+            List<Route> found = findProjectRoutes.execute(OWNER, project.getId(), "get");
 
             // ASSERT
             assertThat(found).extracting(Route::getPath).containsExactly("/accounts", "/users");
@@ -280,8 +282,8 @@ class ProjectUseCasesTest {
         void shouldReturnAllRoutesWithoutFilter() {
             // ARRANGE
             Project project = persist("Customer Portal", true);
-            project.addRoute(Route.builder().name("List users").httpMethod("GET").path("/users").build());
-            project.addRoute(Route.builder().name("Create user").httpMethod("POST").path("/users").build());
+            project.addRoute(Route.builder().name("List users").httpMethod(HttpMethod.GET).path("/users").build());
+            project.addRoute(Route.builder().name("Create user").httpMethod(HttpMethod.POST).path("/users").build());
 
             // ACT
             List<Route> found = findProjectRoutes.execute(OWNER, project.getId(), null);

@@ -9,6 +9,7 @@ import com.saas.permissions.project.domain.project.Project;
 import com.saas.permissions.project.domain.project.ProjectRepository;
 import com.saas.permissions.project.domain.role.Role;
 import com.saas.permissions.project.domain.route.Route;
+import com.saas.permissions.shared.domain.HttpMethod;
 
 import lombok.RequiredArgsConstructor;
 
@@ -20,17 +21,15 @@ public class CheckRouteAccessUseCase {
 
     public RouteAccessResult execute(UUID projectId, String roleName, String httpMethod, String path) {
         Optional<Project> project = projectRepository.findById(projectId)
-                .filter(found -> found.getDeletedAt() == null)
+                .filter(found -> !found.isDeleted())
                 .filter(Project::isActive);
 
         if (project.isEmpty()) {
             return RouteAccessResult.PROJECT_NOT_FOUND;
         }
 
-        Optional<Route> route = project.get().getRoutes().stream()
-                .filter(candidate -> candidate.getHttpMethod().equalsIgnoreCase(httpMethod))
-                .filter(candidate -> candidate.getPath().equalsIgnoreCase(path))
-                .findFirst();
+        Optional<Route> route = HttpMethod.parse(httpMethod)
+                .flatMap(method -> project.get().findRoute(method, path));
 
         if (route.isEmpty()) {
             return RouteAccessResult.ROUTE_NOT_FOUND;
@@ -40,9 +39,7 @@ public class CheckRouteAccessUseCase {
             return RouteAccessResult.ROUTE_INACTIVE;
         }
 
-        Optional<Role> role = project.get().getRoles().stream()
-                .filter(candidate -> candidate.getName().equalsIgnoreCase(roleName))
-                .findFirst();
+        Optional<Role> role = project.get().findRoleByName(roleName);
 
         if (role.isEmpty()) {
             return RouteAccessResult.ROLE_NOT_FOUND;

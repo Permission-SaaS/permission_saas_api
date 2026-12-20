@@ -37,7 +37,7 @@ class FakeProjectRepository implements ProjectRepository {
 
         return projects.values().stream()
                 .filter(project -> clientId.equals(project.getClientId()))
-                .filter(project -> project.getDeletedAt() == null)
+                .filter(project -> !project.isDeleted())
                 .filter(project -> project.getName().toLowerCase().contains(term))
                 .sorted(Comparator.comparing(Project::getName, String.CASE_INSENSITIVE_ORDER))
                 .toList();

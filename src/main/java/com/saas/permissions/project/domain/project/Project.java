@@ -20,6 +20,7 @@ import com.saas.permissions.project.domain.roleroute.exception.RouteAccessNotFou
 import com.saas.permissions.project.domain.route.Route;
 import com.saas.permissions.project.domain.route.exception.RouteAlreadyExistsException;
 import com.saas.permissions.project.domain.route.exception.RouteNotFoundException;
+import com.saas.permissions.shared.domain.HttpMethod;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -61,12 +62,8 @@ public class Project {
     public void addRoute(Route route) {
         ensureNotDeleted();
 
-        boolean duplicated = this.routes.stream()
-                .anyMatch(foundRoute -> foundRoute.getPath().equalsIgnoreCase(route.getPath())
-                        && foundRoute.getHttpMethod().equalsIgnoreCase(route.getHttpMethod()));
-
-        if (duplicated) {
-            throw new RouteAlreadyExistsException(route.getHttpMethod(), route.getPath());
+        if (findRoute(route.getHttpMethod(), route.getPath()).isPresent()) {
+            throw new RouteAlreadyExistsException(route.getHttpMethod().name(), route.getPath());
         }
 
         this.routes.add(route);
@@ -82,8 +79,7 @@ public class Project {
             throw new PlanLimitExceededException(this.name, this.maxRoles);
         }
 
-        if (this.roles.stream()
-                .anyMatch(foundRole -> foundRole.getName().equalsIgnoreCase(role.getName()))) {
+        if (findRoleByName(role.getName()).isPresent()) {
             throw new RoleAlreadyExistsException(role.getName());
         }
 
@@ -148,6 +144,24 @@ public class Project {
         return this.routes.stream()
                 .filter(route -> route.getId().equals(routeId))
                 .findFirst();
+    }
+
+    /** The role with this name, ignoring case: a project never has two roles with the same name. */
+    public Optional<Role> findRoleByName(String name) {
+        return this.roles.stream()
+                .filter(role -> role.getName().equalsIgnoreCase(name))
+                .findFirst();
+    }
+
+    /** The route this method and path point to, under the rule of {@link Route#key()}. */
+    public Optional<Route> findRoute(HttpMethod method, String path) {
+        return this.routes.stream()
+                .filter(route -> route.matches(method, path))
+                .findFirst();
+    }
+
+    public boolean isDeleted() {
+        return this.deletedAt != null;
     }
 
     private Role requireRole(UUID roleId) {
@@ -234,7 +248,7 @@ public class Project {
     }
 
     private void ensureNotDeleted() {
-        if (this.deletedAt != null) {
+        if (isDeleted()) {
             throw new ProjectAlreadyDeletedException(this.name);
         }
     }

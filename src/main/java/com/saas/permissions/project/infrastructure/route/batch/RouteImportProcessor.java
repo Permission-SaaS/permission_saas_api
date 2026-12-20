@@ -1,7 +1,6 @@
 package com.saas.permissions.project.infrastructure.route.batch;
 
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -13,33 +12,37 @@ import org.springframework.stereotype.Component;
 import com.saas.permissions.project.application.route.FindProjectRoutesUseCase;
 import com.saas.permissions.project.application.route.command.AddRouteToProjectCommand;
 import com.saas.permissions.project.domain.route.Route;
+import com.saas.permissions.project.domain.route.exception.InvalidRouteDataException;
 
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * A regra da importação: recebe uma linha crua do CSV e devolve o comando para criar a
- * rota, já normalizado, ou {@code null} para descartar a linha. O Spring Batch conta
- * cada {@code null} como item filtrado e segue para a próxima linha.
+ * The import's rule: takes a raw CSV line and returns the command that creates the route, already normalized, or
+ * {@code null} to discard the line. Spring Batch counts each {@code null} as a filtered item and moves on to the next
+ * line.
  *
- * <p>{@code @StepScope}: um processor novo a cada execução, porque ele guarda estado (as
- * rotas que já viu) e recebe o cliente e o projeto pelos parâmetros daquela execução.
+ * <p>
+ * The line goes through {@link Route#create}, the same rules as a route created by the API: a line with a field too
+ * long for its column is discarded here, instead of failing the whole chunk at the commit and stopping the step.
+ *
+ * <p>
+ * {@code @StepScope}: a new processor for each run, because it keeps state (the routes it has seen) and gets the
+ * client and the project from that run's parameters.
  */
 @Slf4j
 @Component
 @StepScope
 public class RouteImportProcessor implements ItemProcessor<RouteCsvLine, AddRouteToProjectCommand> {
 
-    private static final Set<String> HTTP_METHODS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
-
     private final FindProjectRoutesUseCase findProjectRoutesUseCase;
     private final UUID clientId;
     private final UUID projectId;
 
-    /** Método + path de toda rota que já existe no projeto ou já apareceu no arquivo. */
+    /** The {@link Route#key()} of every route already in the project or earlier in the file. */
     private Set<String> knownRoutes;
 
-    // Construtor explícito: o @RequiredArgsConstructor do Lombok não levaria o @Value
-    // para os parâmetros, e o clientId e o projectId chegariam nulos.
+    // An explicit constructor: Lombok's @RequiredArgsConstructor would not carry @Value over to the parameters, and the
+    // clientId and the projectId would arrive null.
     public RouteImportProcessor(FindProjectRoutesUseCase findProjectRoutesUseCase,
             @Value("#{jobParameters['clientId']}") String clientId,
             @Value("#{jobParameters['projectId']}") String projectId) {
@@ -50,69 +53,31 @@ public class RouteImportProcessor implements ItemProcessor<RouteCsvLine, AddRout
 
     @Override
     public AddRouteToProjectCommand process(RouteCsvLine line) {
-        String name = trimToNull(line.name());
-        String httpMethod = normalizeHttpMethod(line.httpMethod());
-        String path = normalizePath(line.path());
+        Route route;
 
-        if (name == null) {
-            return discard(line, "name is blank");
+        try {
+            route = Route.create(line.name(), line.httpMethod(), line.path(), line.description());
+        } catch (InvalidRouteDataException ex) {
+            return discard(line, ex.getMessage());
         }
-        if (httpMethod == null) {
-            return discard(line, "HTTP method is not one of " + HTTP_METHODS);
-        }
-        if (path == null) {
-            return discard(line, "path is blank");
-        }
-        if (!knownRoutes().add(key(httpMethod, path))) {
+
+        if (!knownRoutes().add(route.key())) {
             return discard(line, "route already exists in the project or earlier in the file");
         }
 
-        return new AddRouteToProjectCommand(clientId, projectId, name, path, httpMethod,
-                trimToNull(line.description()));
+        return new AddRouteToProjectCommand(clientId, projectId, route.getName(), route.getPath(),
+                route.getHttpMethod().name(), route.getDescription());
     }
 
-    /** Carregado só na primeira linha: uma consulta ao projeto por importação, não uma por linha. */
+    /** Loaded on the first line only: one query to the project per import, not one per line. */
     private Set<String> knownRoutes() {
         if (knownRoutes == null) {
             knownRoutes = new HashSet<>();
             for (Route route : findProjectRoutesUseCase.execute(clientId, projectId, null)) {
-                knownRoutes.add(key(route.getHttpMethod(), route.getPath()));
+                knownRoutes.add(route.key());
             }
         }
         return knownRoutes;
-    }
-
-    /** Mesmo critério do Project.addRoute: método e path sem diferenciar maiúsculas. */
-    private static String key(String httpMethod, String path) {
-        return httpMethod.toUpperCase(Locale.ROOT) + " " + path.toLowerCase(Locale.ROOT);
-    }
-
-    private static String normalizeHttpMethod(String httpMethod) {
-        String method = trimToNull(httpMethod);
-        if (method == null) {
-            return null;
-        }
-        method = method.toUpperCase(Locale.ROOT);
-        return HTTP_METHODS.contains(method) ? method : null;
-    }
-
-    /** {@code orders/{id}/} vira {@code /orders/{id}}: barra no começo, nenhuma no fim. */
-    private static String normalizePath(String path) {
-        String normalized = trimToNull(path);
-        if (normalized == null) {
-            return null;
-        }
-        if (!normalized.startsWith("/")) {
-            normalized = "/" + normalized;
-        }
-        while (normalized.length() > 1 && normalized.endsWith("/")) {
-            normalized = normalized.substring(0, normalized.length() - 1);
-        }
-        return normalized;
-    }
-
-    private static String trimToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private static AddRouteToProjectCommand discard(RouteCsvLine line, String reason) {

@@ -15,7 +15,7 @@ public class RouteResponseMapper implements Mapper<Route, RouteResponse> {
                 route.getId(),
                 route.getProjectId(),
                 route.getName(),
-                route.getHttpMethod(),
+                route.getHttpMethod().name(),
                 route.getPath(),
                 route.getDescription(),
                 route.isActive(),

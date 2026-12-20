@@ -19,6 +19,7 @@ import com.saas.permissions.project.domain.project.ProjectRepository;
 import com.saas.permissions.project.domain.role.Role;
 import com.saas.permissions.project.domain.roleroute.RoleRoute;
 import com.saas.permissions.project.domain.route.Route;
+import com.saas.permissions.shared.domain.HttpMethod;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -52,7 +53,7 @@ class ProjectRepositoryAdapterIT {
             // ARRANGE
             Project project = newProject("Portal " + UUID.randomUUID());
             project.addRole(Role.builder().name("ADMIN").description("Administrator").build());
-            project.addRoute(Route.builder().name("List").httpMethod("GET").path("/products").build());
+            project.addRoute(Route.builder().name("List").httpMethod(HttpMethod.GET).path("/products").build());
 
             // ACT
             projectRepository.save(project);
@@ -95,7 +96,7 @@ class ProjectRepositoryAdapterIT {
             // ARRANGE
             Project project = newProject("Portal " + UUID.randomUUID());
             Role role = Role.builder().name("SELLER").build();
-            Route route = Route.builder().name("List").httpMethod("GET").path("/products").build();
+            Route route = Route.builder().name("List").httpMethod(HttpMethod.GET).path("/products").build();
             project.addRole(role);
             project.addRoute(route);
             project.grantRouteToRole(role.getId(), route.getId());
@@ -116,7 +117,7 @@ class ProjectRepositoryAdapterIT {
             // ARRANGE
             Project project = newProject("Portal " + UUID.randomUUID());
             Role role = Role.builder().name("SELLER").build();
-            Route route = Route.builder().name("List").httpMethod("GET").path("/products").build();
+            Route route = Route.builder().name("List").httpMethod(HttpMethod.GET).path("/products").build();
             project.addRole(role);
             project.addRoute(route);
             project.grantRouteToRole(role.getId(), route.getId());
@@ -146,7 +147,7 @@ class ProjectRepositoryAdapterIT {
             // ARRANGE
             Project project = newProject("Portal " + UUID.randomUUID());
             Role role = Role.builder().name("SELLER").build();
-            Route route = Route.builder().name("Remove").httpMethod("DELETE").path("/products/1").build();
+            Route route = Route.builder().name("Remove").httpMethod(HttpMethod.DELETE).path("/products/1").build();
             project.addRole(role);
             project.addRoute(route);
 
@@ -239,7 +240,7 @@ class ProjectRepositoryAdapterIT {
             // ARRANGE
             Project project = newProject("Disposable " + UUID.randomUUID());
             project.addRole(Role.builder().name("ADMIN").build());
-            project.addRoute(Route.builder().name("List").httpMethod("GET").path("/x").build());
+            project.addRoute(Route.builder().name("List").httpMethod(HttpMethod.GET).path("/x").build());
             projectRepository.save(project);
 
             // ACT

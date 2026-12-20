@@ -476,6 +476,30 @@ class ProjectControllerIT {
                     .bodyJson().extractingPath("$[*].httpMethod").asArray().containsExactlyInAnyOrder("GET", "POST");
         }
 
+        @Test
+        @DisplayName("should normalize the paths of a CSV and discard a line too long for its column")
+        void shouldNormalizePathsAndDiscardTooLongLines() throws Exception {
+            // ARRANGE
+            String id = createProject(uniqueName("Normalized"), 3);
+            String tooLongName = "N".repeat(81);
+
+            // ACT: "orders/" is "/orders" once normalized, so the third line repeats the first
+            MvcTestResult result = mvc.post().with(token()).uri("/projects/{id}/routes/import", id).multipart()
+                    .file("file", csv("List orders,GET,orders/,All orders",
+                            tooLongName + ",GET,/reports,Too long",
+                            "Same orders,get,/orders,Repeated"))
+                    .exchange();
+
+            // ASSERT: the long name is discarded instead of failing the whole step
+            assertThat(result).hasStatusOk();
+            assertThat(result).bodyJson().extractingPath("$.status").isEqualTo("COMPLETED");
+            assertThat(result).bodyJson().extractingPath("$.imported").isEqualTo(1);
+            assertThat(result).bodyJson().extractingPath("$.discarded").isEqualTo(2);
+            assertThat(mvc.get().with(token()).uri("/projects/{id}/routes", id))
+                    .hasStatusOk()
+                    .bodyJson().extractingPath("$[*].path").asArray().containsExactly("/orders");
+        }
+
         /** A route CSV with the header the import skips. */
         private static byte[] csv(String... lines) {
             return ("name,httpMethod,path,description\n" + String.join("\n", lines) + "\n")

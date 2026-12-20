@@ -21,12 +21,7 @@ public class AddRouteToProjectUseCase {
     public Route execute(AddRouteToProjectCommand command) {
         Project project = findProjectByIdUseCase.execute(command.clientId(), command.projectId());
 
-        Route route = Route.builder()
-                .name(command.name())
-                .path(command.path())
-                .httpMethod(command.httpMethod())
-                .description(command.description())
-                .build();
+        Route route = Route.create(command.name(), command.httpMethod(), command.path(), command.description());
 
         project.addRoute(route);
 

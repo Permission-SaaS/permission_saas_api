@@ -23,7 +23,7 @@ public class FindProjectByIdUseCase {
 
     public Project execute(UUID clientId, UUID projectId) {
         return projectRepository.findByIdAndClientId(projectId, clientId)
-                .filter(project -> project.getDeletedAt() == null)
+                .filter(project -> !project.isDeleted())
                 .orElseThrow(() -> new ProjectNotFoundException(projectId));
     }
 }

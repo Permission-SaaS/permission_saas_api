@@ -11,6 +11,9 @@ import com.saas.permissions.project.domain.project.exception.InvalidProjectDataE
 import com.saas.permissions.project.domain.project.exception.PlanLimitExceededException;
 import com.saas.permissions.project.domain.project.exception.ProjectAlreadyDeletedException;
 import com.saas.permissions.project.domain.role.Role;
+import com.saas.permissions.project.domain.route.Route;
+import com.saas.permissions.project.domain.route.exception.RouteAlreadyExistsException;
+import com.saas.permissions.shared.domain.HttpMethod;
 
 @DisplayName("Project")
 class ProjectTest {
@@ -147,6 +150,34 @@ class ProjectTest {
             // ACT + ASSERT
             assertThatThrownBy(() -> project.update("Internal Portal", null, null))
                     .isInstanceOf(ProjectAlreadyDeletedException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("routes and roles")
+    class RoutesAndRoles {
+
+        @Test
+        @DisplayName("should refuse a route that differs from an existing one only in case and slashes")
+        void shouldRefuseTheSameRouteWrittenAnotherWay() {
+            Project project = projectWithRoles(5);
+            project.addRoute(Route.create("List orders", "GET", "/orders", null));
+
+            assertThatThrownBy(() -> project.addRoute(Route.create("Orders again", "get", "Orders/", null)))
+                    .isInstanceOf(RouteAlreadyExistsException.class);
+        }
+
+        @Test
+        @DisplayName("should find a route by method and path, and a role by name, ignoring case")
+        void shouldFindRouteAndRoleIgnoringCase() {
+            Project project = projectWithRoles(5, "Admin");
+            Route orders = Route.create("List orders", "GET", "/orders", null);
+            project.addRoute(orders);
+
+            assertThat(project.findRoute(HttpMethod.GET, "/ORDERS/")).contains(orders);
+            assertThat(project.findRoute(HttpMethod.DELETE, "/orders")).isEmpty();
+            assertThat(project.findRoleByName("admin")).isPresent();
+            assertThat(project.findRoleByName("Guest")).isEmpty();
         }
     }
 }
